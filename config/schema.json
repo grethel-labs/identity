@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "identity scaffold example",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "service",
+    "environment"
+  ],
+  "properties": {
+    "service": {
+      "const": "identity"
+    },
+    "environment": {
+      "const": "example"
+    }
+  }
+}
