@@ -3,5 +3,5 @@ name: identity
 status: scaffold
 capabilities:
   implemented: [validate, status]
-  planned: [plan, apply, health, backup, restore, upgrade, destroy]
-dependencies: [directory, gateway, edge]
+  not_implemented: [plan, apply, health, backup, restore, upgrade, destroy]
+dependencies: [directory, gateway]

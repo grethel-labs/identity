@@ -5,21 +5,19 @@
 
 # identity
 
-Deploys authentik as the shared login service for Grethel Labs. Connects FreeIPA users to web applications and VPN access through versioned identity configuration.
+This repository is the place for the configuration, the [OpsTend](https://github.com/grethel-labs/opstend) adapter and the tests for running authentik as the login service of a fleet: OIDC sign-in for web applications and VPN access. Today it contains only a scaffold: a service contract and a validator for an example configuration.
 
-[Architecture](docs/architecture.md) · [Quickstart](#quickstart) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md)
+[Quickstart](#quickstart) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md)
 
-**Status: initial scaffold.** No deployment or operational service is implemented or tested.
+**Status: initial scaffold.** Nothing is deployed by this repository. No service and no OpsTend adapter is implemented or tested.
 
 ## Purpose and boundaries
 
-authentik and its PostgreSQL database are planned locally; FreeIPA is the identity source. It will offer OIDC to NetBird and applications without replacing the directory.
+authentik is the OIDC login service for web applications and VPN access. It does not replace the directory: users and groups come from FreeIPA, which is the purpose of [directory](https://github.com/grethel-labs/directory). No upstream software is bundled or pinned here.
 
-See the [target architecture](docs/architecture.md). Planned upstream projects: authentik, PostgreSQL, FreeIPA. Upstream selections and versions are not bundled or pinned here.
+## What exists
 
-## Capabilities and targets
-
-Implemented: local example validation and scaffold checks only. Planned: directory federation, OIDC providers, recovery and versioned identity configuration. No deployment target is currently supported or tested. Planned targets: local Linux host running authentik and PostgreSQL.
+`./bin/service` implements `validate` and `status` for the example configuration. `plan`, `apply`, `health`, `backup`, `restore`, `upgrade` and `destroy` answer `not_implemented` (exit code 3). No deployment target is supported or tested.
 
 ## Quickstart
 
@@ -39,9 +37,9 @@ Secret values must be resolved from protected references at runtime, never store
 
 ## Documentation and related projects
 
-[Architecture source and export](docs/architecture.md) · [Branding](docs/branding.md) · [Operations](docs/operations/README.md) · [Service contract](docs/contract.md) · [OpsTend integration](integration/opstend/README.md)
+[Service contract](docs/contract.md) · [Deployment](deploy/README.md) · [Operations](docs/operations/README.md) · [OpsTend integration](integration/opstend/README.md) · [Branding](docs/branding.md)
 
-Related: [directory](https://github.com/grethel-labs/directory) · [gateway](https://github.com/grethel-labs/gateway) · [edge](https://github.com/grethel-labs/edge) · [OpsTend](https://github.com/grethel-labs/opstend). Their future integration is not implemented here.
+Related: [directory](https://github.com/grethel-labs/directory) · [gateway](https://github.com/grethel-labs/gateway) · [OpsTend](https://github.com/grethel-labs/opstend). No integration with them is implemented here.
 
 ## Development and license
 
