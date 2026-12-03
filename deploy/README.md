@@ -1,3 +1,3 @@
 # Deployment
 
-Deployment is planned and has not been implemented. No playbooks or images are supplied.
+Nothing is deployed by this repository. No playbooks or images are supplied.
