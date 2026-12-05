@@ -1,0 +1,12 @@
+@startuml
+title The identity slot in OpsTend today
+rectangle "OpsTend" {
+  rectangle "slot **identity**\n(Users and sign-in)" as slot
+  component "OpsTend's own accounts" as own
+}
+rectangle "this repository" as repo {
+  component "scaffold\nno adapter" as here
+}
+own --> slot : fills it
+here ..> slot : not connected
+@enduml

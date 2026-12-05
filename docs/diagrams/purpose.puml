@@ -1,0 +1,13 @@
+@startuml
+title Purpose – none of this is implemented in this repository
+actor "Person" as person
+rectangle "Web applications" as apps
+rectangle "VPN access\n(gateway)" as vpn
+component "authentik\nOIDC sign-in" as ak
+database "FreeIPA\nusers and groups\n(directory)" as ipa
+person --> apps
+person --> vpn
+apps --> ak : OIDC
+vpn --> ak : OIDC
+ak --> ipa : users and groups
+@enduml

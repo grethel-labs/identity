@@ -1,0 +1,14 @@
+@startuml
+title What this repository contains
+folder "identity" {
+  file "bin/service\nservice contract (Python)" as svc
+  file "examples/config.json\nthe only accepted configuration" as cfg
+  file "config/schema.json\nJSON Schema of that shape" as schema
+  file "service.yaml\nimplemented: validate, status" as meta
+  file "tests/\ncontract and diagram checks" as tests
+  file "integration/opstend/\nno adapter" as integ
+}
+cfg --> svc : --config
+schema ..> cfg : describes
+tests --> svc : runs every operation
+@enduml
