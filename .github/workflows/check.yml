@@ -40,6 +40,16 @@ jobs:
           uv export --package identity-glue --no-dev --no-emit-project --no-emit-workspace \
             --format requirements-txt -o "$RUNNER_TEMP/requirements.txt" --quiet
           diff <(grep -v '^#' glue/requirements.txt) <(grep -v '^#' "$RUNNER_TEMP/requirements.txt")
+      - name: The fake authentik of the tests speaks the API of the release the adapter runs
+        run: |
+          version=$(grep -oP 'ghcr\.io/goauthentik/server:\K[0-9.]+(?=@)' integration/opstend/adapter.yaml | head -1)
+          curl -fsSL "https://raw.githubusercontent.com/goauthentik/authentik/version/$version/schema.yml" \
+            -o "$RUNNER_TEMP/schema.yml"
+          uv run python scripts/authentik_api_subset.py "$RUNNER_TEMP/schema.yml" | diff tests/authentik_api.json -
+      - name: Fetch the commit the adapter builds the glue from
+        run: |
+          commit=$(grep -oP '^  commit: "\K[0-9a-f]{40}' integration/opstend/adapter.yaml || true)
+          if [ -n "$commit" ]; then git fetch --quiet --no-tags origin "$commit" || true; fi
       - run: uv run pytest -v
 
   opstend:
@@ -70,6 +80,31 @@ jobs:
             exit 0
           fi
           "$opstend" panel check integration/opstend/adapter.yaml
+
+  authentik:
+    name: the glue against authentik
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Build the glue image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: glue
+          file: glue/Containerfile
+          load: true
+          tags: identity-glue:ci
+          provenance: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: false
+      - run: uv sync --locked
+      - name: Run the adapter's services as OpsTend does and every action against them
+        run: uv run python scripts/integration_test.py identity-glue:ci
 
   image:
     name: glue image (${{ matrix.arch }})

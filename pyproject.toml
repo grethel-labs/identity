@@ -45,7 +45,7 @@ ignore = [
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S", "PLC0415", "T20", "PT009", "PT027", "N802"]
-"scripts/**" = ["T20", "S"]
+"scripts/**" = ["T20", "S", "PT"]
 "glue/identity_glue/cli.py" = ["T20"]
 "glue/identity_glue/service.py" = ["T20"]
 
@@ -53,7 +53,7 @@ ignore = [
 python_version = "3.13"
 strict = true
 files = ["glue/identity_glue", "tests", "scripts"]
-mypy_path = ["glue", "tests"]
+mypy_path = ["glue", "tests", "scripts"]
 explicit_package_bases = true
 
 [[tool.mypy.overrides]]
@@ -63,6 +63,6 @@ ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["tests"]
+pythonpath = ["tests", "scripts"]
 addopts = "-q"
 filterwarnings = ["error"]

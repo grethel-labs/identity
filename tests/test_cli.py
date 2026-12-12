@@ -23,13 +23,30 @@ SAMPLES: dict[str, tuple[list[str], dict[str, Any] | None]] = {
     "guard-list": ([], None),
     "client-key-add": (["opstend-0123abcd"], None),
     "client-key-revoke": (["opstend-0123abcd"], None),
+    "people": ([], None),
+    "guest-add": ([], {"username": "guest1", "name": "A Guest"}),
+    "guest-remove": ([], {"username": "guest2"}),
+    "mfa-reset": ([], {"username": "akadmin"}),
 }
 # Actions that change something: their preview must change nothing.
-CHANGING = {"guard-add", "guard-remove", "client-key-add", "client-key-revoke"}
+CHANGING = {
+    "guard-add",
+    "guard-remove",
+    "client-key-add",
+    "client-key-revoke",
+    "guest-add",
+    "guest-remove",
+    "mfa-reset",
+}
 
 
 def test_every_action_has_a_sample() -> None:
     assert set(SAMPLES) == set(ACTIONS)
+
+
+@pytest.fixture(autouse=True)
+def guest(fake: Fake) -> None:
+    fake.add_user("guest2", "Another Guest")
 
 
 @pytest.mark.parametrize("action", sorted(SAMPLES))

@@ -204,3 +204,23 @@ def test_action_fields_are_panel_v1(adapter: dict[str, Any]) -> None:
             jsonschema.Draft202012Validator.check_schema(schema)
             assert schema["type"] == "object"
             assert schema.get("additionalProperties") is False, action["id"]
+
+
+def test_every_action_is_a_command_of_the_glue(adapter: dict[str, Any]) -> None:
+    from identity_glue.actions import ACTIONS
+
+    assert set(actions(adapter)) == set(ACTIONS)
+    for action in adapter["actions"]:
+        assert ACTIONS[action["id"]].takes_input == ("input" in action), action["id"]
+
+
+def test_panel_actions_are_there(adapter: dict[str, Any]) -> None:
+    found = actions(adapter)
+    for read in ("status", "people"):
+        assert found[read]["read"] is True
+    assert found["guest-add"]["secret"] == ["password"]
+    assert found["admin-password"]["secret"] == ["password"]
+    assert found["admin-password"]["role"] == "admin"
+    assert found["mfa-reset"]["role"] == "admin"
+    for changing in ("guest-add", "guest-remove", "mfa-reset"):
+        assert found[changing]["preview"] is True

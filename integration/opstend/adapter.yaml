@@ -290,6 +290,209 @@ actions:
     role: admin
     secret: [password]
 
+# OpsTend's panel v1 (contract C4): pages of this service in OpsTend's web app. Every
+# change is a job of OpsTend with preview and approval.
+panel:
+  pages:
+    - id: sign-in
+      title: Sign-in
+      sections:
+        - type: facts
+          title: State
+          source: status
+          items:
+            - {key: healthy, label: Answers, format: bool}
+            - {key: version, label: authentik version}
+            - {key: directory, label: Directory}
+            - {key: guards, label: Names with sign-in, format: number}
+            - {key: people, label: People, format: number}
+        - type: table
+          title: Names with sign-in
+          source: guard-list
+          key: hostname
+          columns:
+            - {key: hostname, label: Name}
+            - {key: groups, label: Groups allowed, format: list}
+        - type: link
+          label: Open authentik's own interface
+          service: server
+          port: 9000
+    - id: people
+      title: People
+      sections:
+        - type: table
+          title: People
+          source: people
+          key: username
+          columns:
+            - {key: username, label: User name}
+            - {key: name, label: Name}
+            - {key: source, label: Account from}
+            - {key: active, label: Active, format: bool}
+            - {key: last_login, label: Last sign-in, format: datetime}
+          row_actions:
+            - {action: mfa-reset, label: Reset the second factor, args: {username: username}}
+            - {action: guest-remove, label: Remove the guest, args: {username: username}}
+        - type: actions
+          title: Accounts of this service
+          actions:
+            - {action: guest-add, label: Add a guest}
+            - {action: admin-password, label: Show the password of the emergency account}
+    - id: groups
+      title: Groups
+      sections:
+        - type: table
+          title: Groups
+          source: groups-list
+          key: name
+          columns:
+            - {key: name, label: Group}
+            - {key: source, label: Group from}
+            - {key: members, label: Members, format: number}
+    - id: directory
+      title: Directory
+      sections:
+        - type: facts
+          title: The Directory as a source
+          source: source-status
+          items:
+            - {key: configured, label: Given by OpsTend, format: bool}
+            - {key: enabled, label: Source switched on, format: bool}
+            - {key: connected, label: Reached, format: bool}
+            - {key: users, label: People from the Directory, format: number}
+            - {key: groups, label: Groups from the Directory, format: number}
+            - {key: last_sync, label: Last sync, format: datetime}
+            - {key: error, label: Problem}
+  texts:
+    de:
+      Sign-in: Anmeldung
+      State: Zustand
+      Answers: Antwortet
+      authentik version: authentik-Version
+      Directory: Verzeichnis
+      Names with sign-in: Namen mit Anmeldung
+      People: Personen
+      Name: Name
+      Groups allowed: Erlaubte Gruppen
+      Open authentik's own interface: Die eigene Oberfläche von authentik öffnen
+      User name: Benutzername
+      Account from: Konto aus
+      Active: Aktiv
+      Last sign-in: Letzte Anmeldung
+      Reset the second factor: Zweiten Faktor zurücksetzen
+      Remove the guest: Gast entfernen
+      Accounts of this service: Konten dieses Dienstes
+      Add a guest: Gast hinzufügen
+      Show the password of the emergency account: Passwort des Notfallkontos zeigen
+      Groups: Gruppen
+      Group: Gruppe
+      Group from: Gruppe aus
+      Members: Mitglieder
+      The Directory as a source: Das Verzeichnis als Quelle
+      Given by OpsTend: Von OpsTend übergeben
+      Source switched on: Quelle eingeschaltet
+      Reached: Erreicht
+      People from the Directory: Personen aus dem Verzeichnis
+      Groups from the Directory: Gruppen aus dem Verzeichnis
+      Last sync: Letzter Abgleich
+      Problem: Problem
+    fr:
+      Sign-in: Connexion
+      State: État
+      Answers: Répond
+      authentik version: Version d'authentik
+      Directory: Annuaire
+      Names with sign-in: Noms avec connexion
+      People: Personnes
+      Name: Nom
+      Groups allowed: Groupes autorisés
+      Open authentik's own interface: Ouvrir l'interface d'authentik
+      User name: Nom d'utilisateur
+      Account from: Compte provenant de
+      Active: Actif
+      Last sign-in: Dernière connexion
+      Reset the second factor: Réinitialiser le second facteur
+      Remove the guest: Supprimer l'invité
+      Accounts of this service: Comptes de ce service
+      Add a guest: Ajouter un invité
+      Show the password of the emergency account: Afficher le mot de passe du compte de secours
+      Groups: Groupes
+      Group: Groupe
+      Group from: Groupe provenant de
+      Members: Membres
+      The Directory as a source: L'annuaire comme source
+      Given by OpsTend: Fourni par OpsTend
+      Source switched on: Source activée
+      Reached: Joignable
+      People from the Directory: Personnes de l'annuaire
+      Groups from the Directory: Groupes de l'annuaire
+      Last sync: Dernière synchronisation
+      Problem: Problème
+    es:
+      Sign-in: Inicio de sesión
+      State: Estado
+      Answers: Responde
+      authentik version: Versión de authentik
+      Directory: Directorio
+      Names with sign-in: Nombres con inicio de sesión
+      People: Personas
+      Name: Nombre
+      Groups allowed: Grupos permitidos
+      Open authentik's own interface: Abrir la interfaz propia de authentik
+      User name: Nombre de usuario
+      Account from: Cuenta de
+      Active: Activa
+      Last sign-in: Último inicio de sesión
+      Reset the second factor: Restablecer el segundo factor
+      Remove the guest: Quitar al invitado
+      Accounts of this service: Cuentas de este servicio
+      Add a guest: Añadir un invitado
+      Show the password of the emergency account: Mostrar la contraseña de la cuenta de emergencia
+      Groups: Grupos
+      Group: Grupo
+      Group from: Grupo de
+      Members: Miembros
+      The Directory as a source: El directorio como fuente
+      Given by OpsTend: Proporcionado por OpsTend
+      Source switched on: Fuente activada
+      Reached: Alcanzado
+      People from the Directory: Personas del directorio
+      Groups from the Directory: Grupos del directorio
+      Last sync: Última sincronización
+      Problem: Problema
+    it:
+      Sign-in: Accesso
+      State: Stato
+      Answers: Risponde
+      authentik version: Versione di authentik
+      Directory: Directory
+      Names with sign-in: Nomi con accesso
+      People: Persone
+      Name: Nome
+      Groups allowed: Gruppi ammessi
+      Open authentik's own interface: Apri l'interfaccia di authentik
+      User name: Nome utente
+      Account from: Account da
+      Active: Attivo
+      Last sign-in: Ultimo accesso
+      Reset the second factor: Reimposta il secondo fattore
+      Remove the guest: Rimuovi l'ospite
+      Accounts of this service: Account di questo servizio
+      Add a guest: Aggiungi un ospite
+      Show the password of the emergency account: Mostra la password dell'account di emergenza
+      Groups: Gruppi
+      Group: Gruppo
+      Group from: Gruppo da
+      Members: Membri
+      The Directory as a source: La directory come fonte
+      Given by OpsTend: Fornito da OpsTend
+      Source switched on: Fonte attivata
+      Reached: Raggiunto
+      People from the Directory: Persone dalla directory
+      Groups from the Directory: Gruppi dalla directory
+      Last sync: Ultima sincronizzazione
+      Problem: Problema
+
 backup_paths: []
 update: minor
 architectures: [amd64, arm64]
