@@ -16,6 +16,8 @@ from identity_glue.cli import main
 SAMPLES: dict[str, tuple[list[str], dict[str, Any] | None]] = {
     "status": ([], None),
     "admin-password": ([], None),
+    "source-status": ([], None),
+    "groups-list": ([], None),
 }
 # Actions that change something: their preview must change nothing.
 CHANGING: set[str] = set()
