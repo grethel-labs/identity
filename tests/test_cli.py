@@ -18,9 +18,14 @@ SAMPLES: dict[str, tuple[list[str], dict[str, Any] | None]] = {
     "admin-password": ([], None),
     "source-status": ([], None),
     "groups-list": ([], None),
+    "guard-add": (["app.example.org", ""], None),
+    "guard-remove": (["app.example.org"], None),
+    "guard-list": ([], None),
+    "client-key-add": (["opstend-0123abcd"], None),
+    "client-key-revoke": (["opstend-0123abcd"], None),
 }
 # Actions that change something: their preview must change nothing.
-CHANGING: set[str] = set()
+CHANGING = {"guard-add", "guard-remove", "client-key-add", "client-key-revoke"}
 
 
 def test_every_action_has_a_sample() -> None:

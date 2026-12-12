@@ -444,7 +444,7 @@ class Fake:
         items = [
             self._provider_view(p) for p in sorted(self.oauth2.values(), key=lambda p: p["pk"])
         ]
-        return 200, self._page(self._filter(items, q, {"name__iexact": "name"}), q)
+        return 200, self._page(self._filter(items, q, {"name": "name"}), q)
 
     def _post_providers_oauth2(self, a: list[str], q: Any, b: dict[str, Any]) -> tuple[int, Any]:
         provider = self._create_provider(self.oauth2, b)
