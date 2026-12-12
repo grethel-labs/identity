@@ -1,12 +1,12 @@
 @startuml
-title The identity slot in OpsTend today
+title The identity slot in OpsTend
 rectangle "OpsTend" {
   rectangle "slot **identity**\n(Users and sign-in)" as slot
-  component "OpsTend's own accounts" as own
+  rectangle "slot **directory**" as dir
+  rectangle "entry\n(published names)" as entry
 }
-rectangle "this repository" as repo {
-  component "scaffold\nno adapter" as here
-}
-own --> slot : fills it
-here ..> slot : not connected
+component "identity adapter\nauthentik + glue" as here
+here --> slot : fills it
+here ..> dir : uses it when filled
+entry --> here : forward auth
 @enduml

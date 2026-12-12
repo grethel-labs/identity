@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Local scaffold validation; no deployment or remote access."""
+"""Local check of the example configuration; no deployment or remote access. OpsTend runs
+the service from integration/opstend/adapter.yaml."""
 import argparse
 import json
 import sys
@@ -19,9 +20,9 @@ try:
         raise ValueError('expected only service matching this repository and environment example')
     result = {'operation': a.operation, 'service': NAME}
     if a.operation == 'validate':
-        result.update(result='valid', scope='example scaffold configuration only')
+        result.update(result='valid', scope='example configuration only')
     elif a.operation == 'status':
-        result.update(result='scaffold', observed=False)
+        result.update(result='release_candidate', observed=False)
     else:
         result.update(result='not_implemented')
         code = 3

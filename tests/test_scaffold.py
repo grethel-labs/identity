@@ -18,7 +18,7 @@ class ScaffoldTest(unittest.TestCase):
         )
 
     def test_validate_and_status(self) -> None:
-        for op, result in [("validate", "valid"), ("status", "scaffold")]:
+        for op, result in [("validate", "valid"), ("status", "release_candidate")]:
             p = self.run_service(op)
             self.assertEqual(p.returncode, 0, p.stderr)
             self.assertEqual(json.loads(p.stdout)["result"], result)
