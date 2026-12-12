@@ -151,6 +151,36 @@ def test_unreachable_directory_is_reported_not_fatal(
     assert BIND_PASSWORD not in json.dumps(outcome.out)
 
 
+@pytest.mark.parametrize(
+    ("raw", "hint"),
+    [
+        (
+            "LDAPInvalidCredentialsResult - 49 - invalidCredentials - None - None"
+            " - bindResponse - None",
+            "refused the bind account or its password",
+        ),
+        (
+            "LDAPInsufficientAccessRightsResult - 50 - insufficientAccessRights - None"
+            " - None - bindResponse - None",
+            "lets the bind account read too little",
+        ),
+        (
+            "socket ssl wrapping error: [SSL: CERTIFICATE_VERIFY_FAILED] certificate"
+            " verify failed: unable to get local issuer certificate (_ssl.c:1032)",
+            "certificate is not signed by the Directory's authority",
+        ),
+    ],
+)
+def test_bind_errors_stay_readable(
+    run: Runner, fake: Fake, directory_env: dict[str, str], raw: str, hint: str
+) -> None:
+    ensure(fake, directory_env, first=True)
+    fake.sources[SLUG]["connectivity"] = {"__all__": {"status": raw}}
+    error = run("source-status", extra=directory_env).data["error"]
+    assert hint in error
+    assert error.endswith(f"({raw})")
+
+
 def test_status_of_a_connected_directory(
     run: Runner, fake: Fake, directory_env: dict[str, str]
 ) -> None:

@@ -164,6 +164,25 @@ def ensure_source(api: Api, config: Config, *, first: bool) -> str:
     return f"updated ({', '.join(changed) or 'bind password'})"
 
 
+# What authentik's connection check says (ldap3's text), and what that means here. The
+# original text stays in the message.
+HINTS = (
+    ("invalidCredentials", "The Directory refused the bind account or its password"),
+    ("insufficientAccessRights", "The Directory lets the bind account read too little"),
+    (
+        "CERTIFICATE_VERIFY_FAILED",
+        "The Directory's certificate is not signed by the Directory's authority",
+    ),
+)
+
+
+def readable(status: str) -> str:
+    for marker, hint in HINTS:
+        if marker in status:
+            return f"{hint} ({status})"
+    return status
+
+
 def source_status(ctx: Context, request: Request) -> Result:
     config = ctx.config
     api = ctx.api
@@ -190,7 +209,7 @@ def source_status(ctx: Context, request: Request) -> Result:
     if connected:
         error = None
     elif check:
-        error = str(check.get("status"))
+        error = readable(str(check.get("status")))
     else:
         error = "authentik has not checked the connection yet."
     sync = api.get(f"/sources/ldap/{SLUG}/sync/status/")
