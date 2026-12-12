@@ -18,6 +18,7 @@ Nothing here reaches the internet but the image downloads.
 from __future__ import annotations
 
 import json
+import os
 import secrets
 import subprocess
 import sys
@@ -45,13 +46,28 @@ DIRECTORY = {
 }
 BASE_URL = "https://auth.example.org"
 API = "http://127.0.0.1:9000"
-CAPABILITIES = "CHOWN,SETUID,SETGID,FOWNER,DAC_OVERRIDE"
+CAPABILITIES = ("CHOWN", "SETUID", "SETGID", "FOWNER", "DAC_OVERRIDE")
 
 
 def sh(
-    *args: str, check: bool = True, stdin: str | None = None
+    *args: str,
+    check: bool = True,
+    stdin: str | None = None,
+    secret_env: dict[str, str] | None = None,
 ) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(args, check=check, capture_output=True, text=True, input=stdin)
+    """Run a command. Secret values go in the environment of docker (named by --env NAME),
+    never in its arguments, so a failure prints no secret."""
+    env = {**os.environ, **(secret_env or {})}
+    done = subprocess.run(args, check=False, capture_output=True, text=True, input=stdin, env=env)
+    if check and done.returncode != 0:
+        what = " ".join(a for a in args[:2])
+        raise RuntimeError(f"{what} failed with {done.returncode}: {done.stderr.strip()}")
+    return done
+
+
+def env_args(values: dict[str, str]) -> list[str]:
+    """--env NAME for each variable: docker takes the value from its own environment."""
+    return [arg for name in values for arg in ("--env", name)]
 
 
 def settings_env(values: dict[str, str]) -> dict[str, dict[str, str]]:
@@ -75,7 +91,7 @@ def values() -> dict[str, str]:
     return out
 
 
-def run_args(service: dict[str, Any], env: dict[str, str], image: str) -> list[str]:
+def run_args(service: dict[str, Any], image: str, env: dict[str, str]) -> list[str]:
     args = [
         "docker",
         "run",
@@ -87,7 +103,7 @@ def run_args(service: dict[str, Any], env: dict[str, str], image: str) -> list[s
         "--network-alias",
         service["name"],
         "--cap-drop=ALL",
-        f"--cap-add={CAPABILITIES}",
+        *(f"--cap-add={cap}" for cap in CAPABILITIES),
         "--security-opt=no-new-privileges",
         f"--cpus={service.get('cpus', 1)}",
         f"--memory={service.get('memory_mb', 512)}m",
@@ -104,8 +120,7 @@ def run_args(service: dict[str, Any], env: dict[str, str], image: str) -> list[s
             args += ["--publish", f"127.0.0.1:{port['container']}:{port['container']}"]
     for item in service.get("env", []):
         args += ["--env", f"{item['name']}={item['value']}"]
-    for name, value in env.items():
-        args += ["--env", f"{name}={value}"]
+    args += env_args(env)
     if service["name"] == "glue":
         args += ["--volume", f"{CA}:{CA_IN_CONTAINER}:ro"]
     return [*args, image, *service.get("command", [])]
@@ -114,6 +129,18 @@ def run_args(service: dict[str, Any], env: dict[str, str], image: str) -> list[s
 def glue_env(given: dict[str, dict[str, str]]) -> dict[str, str]:
     glue = next(s for s in ADAPTER["services"] if s["name"] == "glue")
     return {**{e["name"]: e["value"] for e in glue.get("env", [])}, **given["glue"], **DIRECTORY}
+
+
+SECRET_KEYS = ("password", "client_secret")
+
+
+def redacted(value: Any) -> Any:
+    """The envelope with the values of secret fields hidden, for the log."""
+    if isinstance(value, dict):
+        return {k: "***" if k in SECRET_KEYS else redacted(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [redacted(v) for v in value]
+    return value
 
 
 class Glue:
@@ -127,16 +154,17 @@ class Glue:
         self, action: str, *args: str, given: dict[str, Any] | None = None, preview: bool = False
     ) -> tuple[dict[str, Any], int]:
         cmd = ["docker", "run", "--rm", "-i", "--network", NET, "--read-only", "--cap-drop=ALL"]
-        for name, value in {**self.env, **({"OPSTEND_PREVIEW": "1"} if preview else {})}.items():
-            cmd += ["--env", f"{name}={value}"]
+        env = {**self.env, **({"OPSTEND_PREVIEW": "1"} if preview else {})}
+        cmd += env_args(env)
         cmd += ["--volume", f"{CA}:{CA_IN_CONTAINER}:ro", "--user", "65532"]
         cmd += [self.image, action, "--", *args]
-        done = sh(*cmd, check=False, stdin=json.dumps(given) if given is not None else "")
+        stdin = json.dumps(given) if given is not None else ""
+        done = sh(*cmd, check=False, stdin=stdin, secret_env=env)
         try:
             out = json.loads(done.stdout)
         except ValueError:
             raise AssertionError(f"{action}: not JSON: {done.stdout!r} {done.stderr!r}") from None
-        print(f"{action} {' '.join(args)} -> {done.returncode} {json.dumps(out)[:300]}")
+        print(f"{action} {' '.join(args)} -> {done.returncode} {json.dumps(redacted(out))[:300]}")
         return out, done.returncode
 
     def ok(self, action: str, *args: str, given: dict[str, Any] | None = None) -> Any:
@@ -234,7 +262,7 @@ def start(glue_image: str) -> tuple[dict[str, str], dict[str, dict[str, str]]]:
     for name in order:
         service = by_name[name]
         image = glue_image if name == "glue" else service["image"]
-        sh(*run_args(service, given[name], image))
+        sh(*run_args(service, image, given[name]), secret_env=given[name])
         print(f"started {name}")
     return chosen, given
 
@@ -351,10 +379,10 @@ def check(glue_image: str) -> None:
 
     # No secret in the glue's log.
     log = sh("docker", "logs", PREFIX + "glue").stderr
-    print(log)
     for name in ("bootstrap_token", "bootstrap_password"):
         assert chosen[name] not in log, name
     assert DIRECTORY["OPSTEND_DIRECTORY_TOKEN"] not in log
+    print(log)
     print("all actions work against authentik")
 
 
