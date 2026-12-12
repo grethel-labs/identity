@@ -23,8 +23,8 @@ import secrets
 import subprocess
 import sys
 import time
-import urllib.error
-import urllib.request
+import urllib.parse
+from http.client import HTTPConnection, HTTPException
 from pathlib import Path
 from typing import Any
 
@@ -182,32 +182,28 @@ def http(
     body: Any = None,
     headers: dict[str, str] | None = None,
 ) -> tuple[int, Any, dict[str, str]]:
+    """One request to the server, without following redirects; header names in lower case."""
     data = json.dumps(body).encode() if body is not None else None
-    request = urllib.request.Request(API + path, data=data, method=method)
-    request.add_header("Accept", "application/json")
+    sent = {"Accept": "application/json"}
     if data is not None:
-        request.add_header("Content-Type", "application/json")
+        sent["Content-Type"] = "application/json"
     if token:
-        request.add_header("Authorization", f"Bearer {token}")
-    for name, value in (headers or {}).items():
-        request.add_header(name, value)
-
-    class NoRedirect(urllib.request.HTTPRedirectHandler):
-        def redirect_request(self, *args: Any) -> None:
-            return None
-
-    opener = urllib.request.build_opener(NoRedirect)
+        sent["Authorization"] = f"Bearer {token}"
+    sent.update(headers or {})
+    url = urllib.parse.urlsplit(API)
+    connection = HTTPConnection(url.hostname or "", url.port, timeout=10)
     try:
-        with opener.open(request, timeout=10) as response:
-            raw = response.read()
-            return response.status, json.loads(raw) if raw else None, dict(response.headers)
-    except urllib.error.HTTPError as exc:
-        raw = exc.read()
-        try:
-            parsed = json.loads(raw) if raw else None
-        except ValueError:
-            parsed = raw.decode(errors="replace")[:200]
-        return exc.code, parsed, dict(exc.headers)
+        connection.request(method, path, body=data, headers=sent)
+        response = connection.getresponse()
+        raw = response.read()
+        received = {name.lower(): value for name, value in response.getheaders()}
+    finally:
+        connection.close()
+    try:
+        parsed = json.loads(raw) if raw else None
+    except ValueError:
+        parsed = raw.decode(errors="replace")[:200]
+    return response.status, parsed, received
 
 
 PROBE = (
@@ -246,7 +242,7 @@ def wait(what: str, test: Any, seconds: float = 420) -> None:
             if test():
                 print(f"ok: {what}")
                 return
-        except (OSError, urllib.error.URLError):
+        except (OSError, HTTPException):
             pass
         time.sleep(3)
     raise AssertionError(f"{what}: not within {int(seconds)} s")
@@ -329,12 +325,13 @@ def check(glue_image: str) -> None:
         "X-Forwarded-Proto": "https",
         "X-Forwarded-Uri": "/",
         "X-Forwarded-Method": "GET",
+        "Accept": "text/html",  # as a browser asks
     }
 
     def asks_for_sign_in() -> bool:
         code, _, headers = http("/outpost.goauthentik.io/auth/caddy", headers=forwarded)
-        location = headers.get("Location", "")
-        print(f"  auth/caddy for app.example.org: {code} {location[:120]}")
+        location = headers.get("location", "")
+        print(f"  auth/caddy for app.example.org: {code} {location[:160]} {sorted(headers)}")
         return code == 302 and "app.example.org" in location
 
     wait("the embedded outpost asks for sign-in on the guarded name", asks_for_sign_in, 180)
