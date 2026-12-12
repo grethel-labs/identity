@@ -1,0 +1,59 @@
+name: Release
+
+# Every push to main runs the checks, then decides from the commits (Conventional
+# Commits) and the merged pull request's release:* label whether to publish a release:
+# a signed source archive, and the major tag (v0, v1, ...) moved to it. A manual run is
+# a dry run. Rules: https://github.com/grethel-labs/.github/blob/main/actions/README.md
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  checks:
+    uses: ./.github/workflows/check.yml
+
+  plan:
+    needs: checks
+    runs-on: ubuntu-24.04
+    outputs:
+      release: ${{ steps.plan.outputs.release }}
+      version: ${{ steps.plan.outputs.version }}
+      tag: ${{ steps.plan.outputs.tag }}
+      major-tag: ${{ steps.plan.outputs.major-tag }}
+      prerelease: ${{ steps.plan.outputs.prerelease }}
+      notes: ${{ steps.plan.outputs.notes }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: plan
+        uses: grethel-labs/.github/actions/release-plan@8a1a7bc11f0a85809f662ab9bcc675a03e08f33f # v1
+
+  publish:
+    needs: plan
+    if: needs.plan.outputs.release == 'true' && github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write       # the release and its tags
+      id-token: write       # Sigstore keyless signing
+      attestations: write   # build provenance
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: grethel-labs/.github/actions/release-publish@8a1a7bc11f0a85809f662ab9bcc675a03e08f33f # v1
+        with:
+          version: ${{ needs.plan.outputs.version }}
+          tag: ${{ needs.plan.outputs.tag }}
+          major-tag: ${{ needs.plan.outputs.major-tag }}
+          prerelease: ${{ needs.plan.outputs.prerelease }}
+          notes: ${{ needs.plan.outputs.notes }}
