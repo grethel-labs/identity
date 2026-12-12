@@ -47,6 +47,7 @@ ignore = [
 "tests/**" = ["S", "PLC0415", "T20", "PT009", "PT027", "N802"]
 "scripts/**" = ["T20", "S"]
 "glue/identity_glue/cli.py" = ["T20"]
+"glue/identity_glue/service.py" = ["T20"]
 
 [tool.mypy]
 python_version = "3.13"

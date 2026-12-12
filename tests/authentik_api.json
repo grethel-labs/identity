@@ -1,0 +1,725 @@
+{
+ "paths": {
+  "/admin/version/": {
+   "get": {
+    "body": null,
+    "query": []
+   }
+  },
+  "/authenticators/admin/all/": {
+   "get": {
+    "body": null,
+    "query": [
+     "user"
+    ]
+   }
+  },
+  "/authenticators/admin/duo/{id}/": {
+   "delete": {
+    "body": null,
+    "query": []
+   }
+  },
+  "/authenticators/admin/email/{id}/": {
+   "delete": {
+    "body": null,
+    "query": []
+   }
+  },
+  "/authenticators/admin/sms/{id}/": {
+   "delete": {
+    "body": null,
+    "query": []
+   }
+  },
+  "/authenticators/admin/static/{id}/": {
+   "delete": {
+    "body": null,
+    "query": []
+   }
+  },
+  "/authenticators/admin/totp/{id}/": {
+   "delete": {
+    "body": null,
+    "query": []
+   }
+  },
+  "/authenticators/admin/webauthn/{id}/": {
+   "delete": {
+    "body": null,
+    "query": []
+   }
+  },
+  "/core/applications/": {
+   "get": {
+    "body": null,
+    "query": [
+     "group",
+     "meta_description",
+     "meta_launch_url",
+     "meta_publisher",
+     "name",
+     "ordering",
+     "page",
+     "page_size",
+     "search",
+     "slug"
+    ]
+   },
+   "post": {
+    "body": {
+     "properties": {
+      "backchannel_providers": [],
+      "group": [],
+      "meta_description": [],
+      "meta_hide": [],
+      "meta_icon": [],
+      "meta_launch_url": [],
+      "meta_publisher": [],
+      "name": [],
+      "open_in_new_tab": [],
+      "policy_engine_mode": [],
+      "provider": [],
+      "slug": []
+     },
+     "required": [
+      "name",
+      "slug"
+     ]
+    },
+    "query": []
+   }
+  },
+  "/core/applications/{slug}/": {
+   "delete": {
+    "body": null,
+    "query": []
+   },
+   "patch": {
+    "body": {
+     "properties": {
+      "backchannel_providers": [],
+      "group": [],
+      "meta_description": [],
+      "meta_hide": [],
+      "meta_icon": [],
+      "meta_launch_url": [],
+      "meta_publisher": [],
+      "name": [],
+      "open_in_new_tab": [],
+      "policy_engine_mode": [],
+      "provider": [],
+      "slug": []
+     },
+     "required": []
+    },
+    "query": []
+   }
+  },
+  "/core/groups/": {
+   "get": {
+    "body": null,
+    "query": [
+     "include_children",
+     "include_inherited_roles",
+     "include_parents",
+     "include_users",
+     "is_superuser",
+     "members_by_pk",
+     "members_by_username",
+     "name",
+     "ordering",
+     "page",
+     "page_size",
+     "search"
+    ]
+   }
+  },
+  "/core/users/": {
+   "get": {
+    "body": null,
+    "query": [
+     "date_joined",
+     "date_joined__gt",
+     "date_joined__lt",
+     "email",
+     "groups_by_name",
+     "groups_by_pk",
+     "include_groups",
+     "include_roles",
+     "is_active",
+     "is_superuser",
+     "last_login",
+     "last_login__gt",
+     "last_login__isnull",
+     "last_login__lt",
+     "last_updated",
+     "last_updated__gt",
+     "last_updated__lt",
+     "name",
+     "ordering",
+     "page",
+     "page_size",
+     "path",
+     "path_startswith",
+     "roles_by_name",
+     "roles_by_pk",
+     "search",
+     "type",
+     "username",
+     "uuid"
+    ]
+   },
+   "post": {
+    "body": {
+     "properties": {
+      "attributes": [],
+      "email": [],
+      "groups": [],
+      "is_active": [],
+      "last_login": [],
+      "name": [],
+      "path": [],
+      "roles": [],
+      "type": [],
+      "username": []
+     },
+     "required": [
+      "name",
+      "username"
+     ]
+    },
+    "query": []
+   }
+  },
+  "/core/users/{id}/": {
+   "delete": {
+    "body": null,
+    "query": []
+   }
+  },
+  "/core/users/{id}/set_password/": {
+   "post": {
+    "body": {
+     "properties": {
+      "password": []
+     },
+     "required": [
+      "password"
+     ]
+    },
+    "query": []
+   }
+  },
+  "/crypto/certificatekeypairs/": {
+   "get": {
+    "body": null,
+    "query": [
+     "has_key",
+     "key_type",
+     "managed",
+     "name",
+     "ordering",
+     "page",
+     "page_size",
+     "search"
+    ]
+   },
+   "post": {
+    "body": {
+     "properties": {
+      "certificate_data": [
+       "writeOnly"
+      ],
+      "key_data": [
+       "writeOnly"
+      ],
+      "name": []
+     },
+     "required": [
+      "certificate_data",
+      "name"
+     ]
+    },
+    "query": []
+   }
+  },
+  "/crypto/certificatekeypairs/{kp_uuid}/": {
+   "patch": {
+    "body": {
+     "properties": {
+      "certificate_data": [
+       "writeOnly"
+      ],
+      "key_data": [
+       "writeOnly"
+      ],
+      "name": []
+     },
+     "required": []
+    },
+    "query": []
+   }
+  },
+  "/flows/instances/": {
+   "get": {
+    "body": null,
+    "query": [
+     "denied_action",
+     "designation",
+     "flow_uuid",
+     "name",
+     "ordering",
+     "page",
+     "page_size",
+     "search",
+     "slug"
+    ]
+   }
+  },
+  "/outposts/instances/": {
+   "get": {
+    "body": null,
+    "query": [
+     "managed__icontains",
+     "managed__iexact",
+     "name__icontains",
+     "name__iexact",
+     "ordering",
+     "page",
+     "page_size",
+     "providers__isnull",
+     "providers_by_pk",
+     "search",
+     "service_connection__name__icontains",
+     "service_connection__name__iexact"
+    ]
+   }
+  },
+  "/outposts/instances/{uuid}/": {
+   "patch": {
+    "body": {
+     "properties": {
+      "config": [],
+      "managed": [],
+      "name": [],
+      "providers": [],
+      "service_connection": [],
+      "type": []
+     },
+     "required": []
+    },
+    "query": []
+   }
+  },
+  "/policies/bindings/": {
+   "get": {
+    "body": null,
+    "query": [
+     "enabled",
+     "order",
+     "ordering",
+     "page",
+     "page_size",
+     "policy",
+     "policy__isnull",
+     "search",
+     "target",
+     "target_in",
+     "timeout"
+    ]
+   },
+   "post": {
+    "body": {
+     "properties": {
+      "dry_run": [],
+      "enabled": [],
+      "failure_result": [],
+      "group": [],
+      "negate": [],
+      "order": [],
+      "policy": [],
+      "target": [],
+      "timeout": [],
+      "user": []
+     },
+     "required": [
+      "order",
+      "target"
+     ]
+    },
+    "query": []
+   }
+  },
+  "/policies/bindings/{policy_binding_uuid}/": {
+   "delete": {
+    "body": null,
+    "query": []
+   }
+  },
+  "/propertymappings/provider/scope/": {
+   "get": {
+    "body": null,
+    "query": [
+     "managed",
+     "managed__isnull",
+     "name",
+     "ordering",
+     "page",
+     "page_size",
+     "scope_name",
+     "search"
+    ]
+   }
+  },
+  "/propertymappings/source/ldap/": {
+   "get": {
+    "body": null,
+    "query": [
+     "managed",
+     "managed__isnull",
+     "name",
+     "ordering",
+     "page",
+     "page_size",
+     "search"
+    ]
+   }
+  },
+  "/providers/oauth2/": {
+   "get": {
+    "body": null,
+    "query": [
+     "access_code_validity",
+     "access_token_validity",
+     "application",
+     "authorization_flow",
+     "client_id",
+     "client_type",
+     "include_claims_in_id_token",
+     "issuer_mode",
+     "name",
+     "ordering",
+     "page",
+     "page_size",
+     "property_mappings",
+     "refresh_token_validity",
+     "search",
+     "signing_key",
+     "sub_mode"
+    ]
+   },
+   "post": {
+    "body": {
+     "properties": {
+      "access_code_validity": [],
+      "access_token_validity": [],
+      "authentication_flow": [],
+      "authorization_flow": [],
+      "client_id": [],
+      "client_secret": [],
+      "client_type": [],
+      "encryption_key": [],
+      "grant_types": [],
+      "include_claims_in_id_token": [],
+      "invalidation_flow": [],
+      "issuer_mode": [],
+      "jwt_federation_providers": [],
+      "jwt_federation_sources": [],
+      "logout_method": [],
+      "logout_uri": [],
+      "name": [],
+      "property_mappings": [],
+      "redirect_uris": [],
+      "refresh_token_reuse_grace_period": [],
+      "refresh_token_revoke_family_on_reuse": [],
+      "refresh_token_threshold": [],
+      "refresh_token_validity": [],
+      "signing_key": [],
+      "sub_mode": []
+     },
+     "required": [
+      "authorization_flow",
+      "invalidation_flow",
+      "name",
+      "redirect_uris"
+     ]
+    },
+    "query": []
+   }
+  },
+  "/providers/oauth2/{id}/": {
+   "delete": {
+    "body": null,
+    "query": []
+   }
+  },
+  "/providers/proxy/": {
+   "get": {
+    "body": null,
+    "query": [
+     "application__isnull",
+     "authorization_flow__slug__iexact",
+     "basic_auth_enabled__iexact",
+     "basic_auth_password_attribute__iexact",
+     "basic_auth_user_attribute__iexact",
+     "certificate__kp_uuid__iexact",
+     "certificate__name__iexact",
+     "cookie_domain__iexact",
+     "external_host__iexact",
+     "internal_host__iexact",
+     "internal_host_ssl_validation__iexact",
+     "mode__iexact",
+     "name__iexact",
+     "ordering",
+     "page",
+     "page_size",
+     "property_mappings__iexact",
+     "search",
+     "skip_path_regex__iexact"
+    ]
+   },
+   "post": {
+    "body": {
+     "properties": {
+      "access_token_validity": [],
+      "authentication_flow": [],
+      "authorization_flow": [],
+      "basic_auth_enabled": [],
+      "basic_auth_password_attribute": [],
+      "basic_auth_user_attribute": [],
+      "certificate": [],
+      "cookie_domain": [],
+      "external_host": [],
+      "intercept_header_auth": [],
+      "internal_host": [],
+      "internal_host_ssl_validation": [],
+      "invalidation_flow": [],
+      "jwt_federation_providers": [],
+      "jwt_federation_sources": [],
+      "mode": [],
+      "name": [],
+      "property_mappings": [],
+      "refresh_token_validity": [],
+      "skip_path_regex": []
+     },
+     "required": [
+      "authorization_flow",
+      "external_host",
+      "invalidation_flow",
+      "name"
+     ]
+    },
+    "query": []
+   }
+  },
+  "/providers/proxy/{id}/": {
+   "delete": {
+    "body": null,
+    "query": []
+   },
+   "patch": {
+    "body": {
+     "properties": {
+      "access_token_validity": [],
+      "authentication_flow": [],
+      "authorization_flow": [],
+      "basic_auth_enabled": [],
+      "basic_auth_password_attribute": [],
+      "basic_auth_user_attribute": [],
+      "certificate": [],
+      "cookie_domain": [],
+      "external_host": [],
+      "intercept_header_auth": [],
+      "internal_host": [],
+      "internal_host_ssl_validation": [],
+      "invalidation_flow": [],
+      "jwt_federation_providers": [],
+      "jwt_federation_sources": [],
+      "mode": [],
+      "name": [],
+      "property_mappings": [],
+      "refresh_token_validity": [],
+      "skip_path_regex": []
+     },
+     "required": []
+    },
+    "query": []
+   }
+  },
+  "/sources/group_connections/ldap/": {
+   "get": {
+    "body": null,
+    "query": [
+     "group",
+     "ordering",
+     "page",
+     "page_size",
+     "search",
+     "source__slug"
+    ]
+   }
+  },
+  "/sources/ldap/": {
+   "get": {
+    "body": null,
+    "query": [
+     "additional_group_dn",
+     "additional_user_dn",
+     "base_dn",
+     "bind_cn",
+     "client_certificate",
+     "delete_not_found_objects",
+     "enabled",
+     "group_membership_field",
+     "group_object_filter",
+     "group_property_mappings",
+     "lookup_groups_from_user",
+     "name",
+     "object_uniqueness_field",
+     "ordering",
+     "page",
+     "page_size",
+     "password_login_update_internal_password",
+     "pbm_uuid",
+     "peer_certificate",
+     "search",
+     "server_uri",
+     "service_bind_method",
+     "slug",
+     "sni",
+     "start_tls",
+     "sync_group_hierarchy",
+     "sync_groups",
+     "sync_parent_group",
+     "sync_users",
+     "sync_users_password",
+     "user_membership_attribute",
+     "user_object_filter",
+     "user_property_mappings"
+    ]
+   },
+   "post": {
+    "body": {
+     "properties": {
+      "additional_group_dn": [],
+      "additional_user_dn": [],
+      "authentication_flow": [],
+      "base_dn": [],
+      "bind_cn": [],
+      "bind_password": [
+       "writeOnly"
+      ],
+      "client_certificate": [],
+      "delete_not_found_objects": [],
+      "enabled": [],
+      "enrollment_flow": [],
+      "group_membership_field": [],
+      "group_object_filter": [],
+      "group_property_mappings": [],
+      "icon": [],
+      "lookup_groups_from_user": [],
+      "name": [],
+      "object_uniqueness_field": [],
+      "password_login_update_internal_password": [],
+      "peer_certificate": [],
+      "policy_engine_mode": [],
+      "promoted": [],
+      "server_uri": [],
+      "service_bind_method": [],
+      "slug": [],
+      "sni": [],
+      "start_tls": [],
+      "sync_group_hierarchy": [],
+      "sync_groups": [],
+      "sync_outgoing_trigger_mode": [],
+      "sync_parent_group": [],
+      "sync_users": [],
+      "sync_users_password": [],
+      "user_matching_mode": [],
+      "user_membership_attribute": [],
+      "user_object_filter": [],
+      "user_path_template": [],
+      "user_property_mappings": []
+     },
+     "required": [
+      "base_dn",
+      "name",
+      "server_uri",
+      "slug"
+     ]
+    },
+    "query": []
+   }
+  },
+  "/sources/ldap/{slug}/": {
+   "patch": {
+    "body": {
+     "properties": {
+      "additional_group_dn": [],
+      "additional_user_dn": [],
+      "authentication_flow": [],
+      "base_dn": [],
+      "bind_cn": [],
+      "bind_password": [
+       "writeOnly"
+      ],
+      "client_certificate": [],
+      "delete_not_found_objects": [],
+      "enabled": [],
+      "enrollment_flow": [],
+      "group_membership_field": [],
+      "group_object_filter": [],
+      "group_property_mappings": [],
+      "icon": [],
+      "lookup_groups_from_user": [],
+      "name": [],
+      "object_uniqueness_field": [],
+      "password_login_update_internal_password": [],
+      "peer_certificate": [],
+      "policy_engine_mode": [],
+      "promoted": [],
+      "server_uri": [],
+      "service_bind_method": [],
+      "slug": [],
+      "sni": [],
+      "start_tls": [],
+      "sync_group_hierarchy": [],
+      "sync_groups": [],
+      "sync_outgoing_trigger_mode": [],
+      "sync_parent_group": [],
+      "sync_users": [],
+      "sync_users_password": [],
+      "user_matching_mode": [],
+      "user_membership_attribute": [],
+      "user_object_filter": [],
+      "user_path_template": [],
+      "user_property_mappings": []
+     },
+     "required": []
+    },
+    "query": []
+   }
+  },
+  "/sources/ldap/{slug}/sync/status/": {
+   "get": {
+    "body": null,
+    "query": []
+   }
+  },
+  "/sources/user_connections/ldap/": {
+   "get": {
+    "body": null,
+    "query": [
+     "ordering",
+     "page",
+     "page_size",
+     "search",
+     "source__slug",
+     "user"
+    ]
+   }
+  }
+ },
+ "version": "2026.11.0"
+}
