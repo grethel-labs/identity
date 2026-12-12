@@ -1,0 +1,305 @@
+# OpsTend adapter for identity: authentik as the sign-in of a fleet. See README.md
+# in this directory.
+# Source: https://github.com/grethel-labs/identity (integration/opstend/adapter.yaml)
+id: identity
+name: Sign-in (authentik)
+version: "0.1.0"
+description: >-
+  One sign-in for the web applications of the fleet, with authentik: its own people and
+  groups, or those of the Directory; protects published names and gives OpsTend an
+  OpenID Connect sign-in.
+category: security
+homepage: https://github.com/grethel-labs/identity
+provides: [identity]
+uses:
+  # The Directory's LDAPS address, its authority, a read-only bind account and the base
+  # DN. The glue makes an LDAP source of them in authentik; without, authentik keeps its
+  # own people only.
+  - {slot: directory, required: false, service: glue}
+
+services:
+  - name: server
+    image: ghcr.io/goauthentik/server:2026.11.0@sha256:2621c13c611ef730d1c8bbc807bd4d7e2e786738347352f1c9cc05dcbd005398
+    command: [server]
+    # Plain HTTP inside the fleet: the public entry speaks HTTPS and checks sign-in here
+    # (forward_auth below). 9443 (HTTPS with authentik's own certificate) stays closed.
+    ports:
+      - {container: 9000, exposure: lan}
+    env: &authentik-env
+      - {name: AUTHENTIK_POSTGRESQL__HOST, value: db}
+      - {name: AUTHENTIK_POSTGRESQL__NAME, value: authentik}
+      - {name: AUTHENTIK_POSTGRESQL__USER, value: authentik}
+      - {name: AUTHENTIK_DISABLE_UPDATE_CHECK, value: "true"}
+      - {name: AUTHENTIK_ERROR_REPORTING__ENABLED, value: "false"}
+      # No Docker or Kubernetes to manage outposts with: the embedded outpost is used.
+      - {name: AUTHENTIK_OUTPOSTS__DISCOVER, value: "false"}
+      # authentik's defaults, and the shared address range (RFC 6598) that VPNs of the
+      # fleet use: proxy headers from there are believed.
+      - name: AUTHENTIK_LISTEN__TRUSTED_PROXY_CIDRS
+        value: "127.0.0.0/8,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,100.64.0.0/10,fe80::/10,::1/128"
+    # Uploaded icons. The worker has no share of it: every container runs in a user
+    # namespace of its own.
+    volumes:
+      - {name: data, path: /data, backup: true}
+    health: {kind: http, path: /-/health/live/, port: 9000}
+    depends_on: [db]
+    cpus: 1
+    memory_mb: 1024
+    read_only: false
+  - name: worker
+    image: ghcr.io/goauthentik/server:2026.11.0@sha256:2621c13c611ef730d1c8bbc807bd4d7e2e786738347352f1c9cc05dcbd005398
+    command: [worker]
+    env: *authentik-env
+    # The worker answers its own readiness on 9000 inside its container.
+    health: {kind: http, path: /-/health/ready/, port: 9000}
+    depends_on: [db]
+    cpus: 1
+    memory_mb: 1024
+    read_only: false
+  - name: db
+    image: docker.io/library/postgres:16-alpine@sha256:38fc304aa5b136f221507ef048367b45c83eb46f171b72bb944de128966a79d6
+    env:
+      - {name: POSTGRES_DB, value: authentik}
+      - {name: POSTGRES_USER, value: authentik}
+    volumes:
+      - {name: db, path: /var/lib/postgresql/data, backup: true}
+    health: {kind: tcp, port: 5432}
+    cpus: 0.5
+    memory_mb: 256
+    read_only: false
+  - name: glue
+    # Built by OpsTend from this repository at the commit in `build` below, until a
+    # release names a signed image by digest (the release's opstend-adapter.yaml).
+    build_context: glue
+    dockerfile: Containerfile
+    command: [run]
+    env:
+      - {name: IDENTITY_GLUE_URL, value: "http://server:9000"}
+    depends_on: [server]
+    cpus: 0.25
+    memory_mb: 128
+    user: "65532"
+    read_only: true
+
+build:
+  repository: https://github.com/grethel-labs/identity
+  commit: "0000000000000000000000000000000000000000"
+  # The glue's Python packages, checked against the hashes in glue/requirements.txt.
+  egress_hosts: [pypi.org, files.pythonhosted.org]
+
+settings:
+  - name: base_url
+    label: Address people sign in at
+    type: string
+    required: true
+    env: AUTHENTIK_WEB__BASE_URL
+    service: server
+    also:
+      - {env: AUTHENTIK_WEB__BASE_URL, service: worker}
+      - {env: IDENTITY_GLUE_BASE_URL, service: glue}
+    help: >-
+      With https:// and without a path, for example https://auth.example.org. Publish
+      the service under this name (port 9000) without sign-in in front.
+  - name: email
+    label: E-mail address of the emergency account
+    type: string
+    env: AUTHENTIK_BOOTSTRAP_EMAIL
+    service: worker
+    also:
+      - {env: AUTHENTIK_BOOTSTRAP_EMAIL, service: server}
+    help: Optional. Read at the first start only.
+  - name: secret_key
+    label: Key that signs the sessions
+    type: secret
+    required: true
+    generate: true
+    env: AUTHENTIK_SECRET_KEY
+    service: server
+    also:
+      - {env: AUTHENTIK_SECRET_KEY, service: worker}
+  - name: db_password
+    label: Database password
+    type: secret
+    required: true
+    generate: true
+    env: AUTHENTIK_POSTGRESQL__PASSWORD
+    service: server
+    also:
+      - {env: AUTHENTIK_POSTGRESQL__PASSWORD, service: worker}
+      - {env: POSTGRES_PASSWORD, service: db}
+  - name: bootstrap_password
+    label: Password of the emergency account
+    type: secret
+    required: true
+    generate: true
+    env: AUTHENTIK_BOOTSTRAP_PASSWORD
+    service: worker
+    also:
+      - {env: AUTHENTIK_BOOTSTRAP_PASSWORD, service: server}
+      - {env: IDENTITY_GLUE_ADMIN_PASSWORD, service: glue}
+    help: >-
+      Of the account akadmin, which works without the Directory. Read at the first
+      start only; the action "Show the password of the emergency account" shows it.
+  - name: bootstrap_token
+    label: Key of the glue for authentik's API
+    type: secret
+    required: true
+    generate: true
+    env: AUTHENTIK_BOOTSTRAP_TOKEN
+    service: worker
+    also:
+      - {env: AUTHENTIK_BOOTSTRAP_TOKEN, service: server}
+      - {env: AUTHENTIK_TOKEN, service: glue}
+
+resources: {cpus: 2, memory_mb: 2432, storage_gb: 5}
+
+# authentik asks nothing outside: no update check, no error reports, no outpost images.
+network:
+  egress: none
+
+tests:
+  - name: authentik is ready
+    service: server
+    port: 9000
+    path: /-/health/ready/
+    expect_status: [200]
+  - name: The embedded outpost answers
+    service: server
+    port: 9000
+    path: /outpost.goauthentik.io/ping
+    expect_status: [204]
+
+# Contract C2 of OpsTend: how the public entry checks sign-in for a guarded name.
+forward_auth:
+  service: server
+  port: 9000
+  path: /outpost.goauthentik.io/auth/caddy
+  prefix: /outpost.goauthentik.io/
+  copy_headers: [X-Authentik-Username, X-Authentik-Groups, X-Authentik-Email, X-Authentik-Name, X-Authentik-Uid]
+
+actions:
+  # Run by OpsTend when a publication asks for sign-in (contract C2); OpsTend appends
+  # "--" and the arguments.
+  - id: guard-add
+    label: Require sign-in for a published name
+    help: >-
+      Arguments: the host name and the groups allowed, separated by commas (empty: anyone
+      who can sign in). Repeating it replaces the groups.
+    service: glue
+    command: [identity-glue, guard-add]
+  - id: guard-remove
+    label: Stop requiring sign-in for a published name
+    help: "Argument: the host name. Naming one without sign-in is not an error."
+    service: glue
+    command: [identity-glue, guard-remove]
+  - id: guard-list
+    label: Published names with sign-in
+    help: Every name this service protects, with the groups allowed.
+    service: glue
+    command: [identity-glue, guard-list]
+    read: true
+  # Run by OpsTend for its own sign-in by OpenID Connect; the name is appended.
+  - id: client-key-add
+    label: Make an OpenID Connect client
+    help: >-
+      Makes a confidential client for the name given last and prints its id, secret and
+      issuer once. A name that exists already is refused.
+    service: glue
+    command: [identity-glue, client-key-add, --]
+    secret: [client_secret]
+  - id: client-key-revoke
+    label: Remove an OpenID Connect client
+    help: Removes the client of the name given last. A name that does not exist is not an error.
+    service: glue
+    command: [identity-glue, client-key-revoke, --]
+  - id: source-status
+    label: State of the Directory as a source
+    help: Whether authentik reaches the Directory, how many people and groups came from it, and the last sync.
+    service: glue
+    command: [identity-glue, source-status]
+    read: true
+  - id: groups-list
+    label: Groups
+    help: Every group, where it comes from and how many people are in it.
+    service: glue
+    command: [identity-glue, groups-list]
+    read: true
+  - id: status
+    label: State of the service
+    help: Version, whether authentik answers, the Directory and the number of protected names.
+    service: glue
+    command: [identity-glue, status]
+    read: true
+  - id: people
+    label: People
+    help: Every person who can sign in, where the account comes from, and the last sign-in.
+    service: glue
+    command: [identity-glue, people]
+    read: true
+  - id: guest-add
+    label: Add a guest
+    help: >-
+      Makes an account of this service, outside the Directory, with a password shown
+      once.
+    service: glue
+    command: [identity-glue, guest-add]
+    role: operator
+    preview: true
+    secret: [password]
+    input:
+      type: object
+      additionalProperties: false
+      required: [username, name]
+      properties:
+        username: {type: string, title: User name, pattern: "^[a-z0-9][a-z0-9._-]{0,63}$"}
+        name: {type: string, title: Name, minLength: 1, maxLength: 120}
+        email: {type: string, title: E-mail address, maxLength: 254, pattern: "^[^@\\s]+@[^@\\s]+$"}
+  - id: guest-remove
+    label: Remove a guest
+    help: Removes an account of this service. People of the Directory and the emergency account are not removed here.
+    service: glue
+    command: [identity-glue, guest-remove]
+    role: operator
+    preview: true
+    input:
+      type: object
+      additionalProperties: false
+      required: [username]
+      properties:
+        username: {type: string, title: User name, minLength: 1, maxLength: 150}
+  - id: mfa-reset
+    label: Reset the second factor
+    help: Removes every second factor of a person (authenticator app, security key, recovery codes); they set up a new one at the next sign-in.
+    service: glue
+    command: [identity-glue, mfa-reset]
+    role: admin
+    preview: true
+    input:
+      type: object
+      additionalProperties: false
+      required: [username]
+      properties:
+        username: {type: string, title: User name, minLength: 1, maxLength: 150}
+  - id: admin-password
+    label: Show the password of the emergency account
+    help: >-
+      The password of akadmin that OpsTend made. It is the password of the first start;
+      one changed in authentik since is not known here.
+    service: glue
+    command: [identity-glue, admin-password]
+    role: admin
+    secret: [password]
+
+backup_paths: []
+update: minor
+architectures: [amd64, arm64]
+notes:
+  - >-
+    Set "Address people sign in at" to the name the service is published under, and
+    publish port 9000 of the server there without sign-in.
+  - >-
+    The emergency account akadmin belongs to this service, not to the Directory: it
+    works when the Directory is down.
+  - >-
+    With the Directory, people sign in with their Directory password; it is checked
+    there and never copied.

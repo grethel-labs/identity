@@ -1,0 +1,67 @@
+# Development of this repository: the tests, the linters and the glue package. The
+# glue image is built from glue/ alone (glue/Containerfile).
+[project]
+name = "identity"
+version = "0.0.0"
+description = "authentik as an OpsTend application: tests and tooling"
+requires-python = ">=3.13"
+dependencies = ["identity-glue"]
+
+[dependency-groups]
+dev = [
+    "jsonschema>=4.23",
+    "mypy>=1.13",
+    "pytest>=8.3",
+    "pyyaml>=6.0.2",
+    "ruff>=0.8",
+    "types-jsonschema>=4.23",
+    "types-PyYAML>=6.0",
+]
+
+[tool.uv]
+package = false
+# Only releases that have been public for at least two weeks are resolved.
+# Raise this date deliberately when updating dependencies.
+exclude-newer = "2026-11-28T00:00:00Z"
+
+[tool.uv.workspace]
+members = ["glue"]
+
+[tool.uv.sources]
+identity-glue = { workspace = true }
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+src = ["glue", "tests", "scripts"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "C4", "SIM", "RUF", "PT", "PL", "N", "A", "T20", "DTZ"]
+ignore = [
+    "PLR2004", # magic values are clearer inline
+    "PLR0911", "PLR0912", "PLR0913", "PLR0915",
+    "S101", # asserts are used in tests
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S", "PLC0415", "T20", "PT009", "PT027", "N802"]
+"scripts/**" = ["T20", "S"]
+"glue/identity_glue/cli.py" = ["T20"]
+
+[tool.mypy]
+python_version = "3.13"
+strict = true
+files = ["glue/identity_glue", "tests", "scripts"]
+mypy_path = ["glue", "tests"]
+explicit_package_bases = true
+
+[[tool.mypy.overrides]]
+# Installed only in CI's job "the adapter in OpsTend".
+module = ["opstend", "opstend.*"]
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["tests"]
+addopts = "-q"
+filterwarnings = ["error"]
