@@ -54,7 +54,12 @@ def without_the_unknown(data: dict[str, Any]) -> tuple[dict[str, Any], list[str]
 
 def main() -> int:
     path = Path(sys.argv[1])
-    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    text = path.read_text(encoding="utf-8")
+    # OpsTend's import refuses anchors and aliases: they could expand a small file.
+    if any(isinstance(t, (yaml.AnchorToken, yaml.AliasToken)) for t in yaml.scan(text)):
+        print("::error title=YAML anchors::OpsTend refuses adapters with anchors or aliases")
+        return 1
+    data = yaml.safe_load(text)
     checked, notes = without_the_unknown(data)
     for note in notes:
         print(f"::notice title=not in OpsTend yet::{note}")
