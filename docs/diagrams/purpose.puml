@@ -1,13 +1,14 @@
 @startuml
-title Purpose – none of this is implemented in this repository
+title Purpose
 actor "Person" as person
-rectangle "Web applications" as apps
-rectangle "VPN access\n(gateway)" as vpn
-component "authentik\nOIDC sign-in" as ak
-database "FreeIPA\nusers and groups\n(directory)" as ipa
-person --> apps
-person --> vpn
-apps --> ak : OIDC
-vpn --> ak : OIDC
-ak --> ipa : users and groups
+rectangle "OpsTend entry\n(HTTPS)" as entry
+rectangle "Published web application" as app
+rectangle "OpsTend" as ops
+component "authentik\nsign-in, embedded outpost" as ak
+database "Directory (FreeIPA)\npeople and groups" as ipa
+person --> entry : opens a published name
+entry --> ak : forward auth\nsigned in?
+entry -right-> app : when allowed
+ops --> ak : OpenID Connect
+ak --> ipa : LDAPS, read only
 @enduml

@@ -1,0 +1,26 @@
+# The glue of identity: a small Python program that configures authentik through its
+# API for OpsTend. Built in CI and by OpsTend from source (integration/opstend/adapter.yaml).
+FROM docker.io/library/python:3.13-slim@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7 AS build
+# Only the pinned packages, each checked against its hash; no build backend is needed.
+COPY requirements.txt /tmp/requirements.txt
+RUN python -m venv /opt/glue \
+    && /opt/glue/bin/pip install --no-cache-dir --no-deps --require-hashes --only-binary=:all: \
+       -r /tmp/requirements.txt \
+    && /opt/glue/bin/pip uninstall --yes pip
+COPY identity_glue /opt/glue/lib/python3.13/site-packages/identity_glue
+RUN printf '#!/bin/sh\nexec /opt/glue/bin/python -I -m identity_glue "$@"\n' > /opt/glue/bin/identity-glue \
+    && chmod 0755 /opt/glue/bin/identity-glue \
+    && /opt/glue/bin/python -I -m compileall -q /opt/glue/lib/python3.13/site-packages/identity_glue
+
+FROM docker.io/library/python:3.13-slim@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7
+LABEL org.opencontainers.image.title="identity-glue" \
+      org.opencontainers.image.description="Configures authentik through its API for OpsTend" \
+      org.opencontainers.image.source="https://github.com/grethel-labs/identity" \
+      org.opencontainers.image.licenses="Apache-2.0"
+COPY --from=build /opt/glue /opt/glue
+ENV PATH="/opt/glue/bin:$PATH" \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1
+USER 65532:65532
+ENTRYPOINT ["identity-glue"]
+CMD ["run"]

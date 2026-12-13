@@ -10,8 +10,8 @@ switch (OPERATION)
 case (validate)
   :valid\nthe example configuration only;
 case (status)
-  :scaffold\nobserves nothing;
-case (plan · apply · health · backup\nrestore · upgrade · destroy)
+  :release_candidate\nobserves nothing;
+case (plan · apply · health · backup\nrestore · upgrade · destroy\n(OpsTend does these))
   :not_implemented\nexit 3;
   stop
 endswitch

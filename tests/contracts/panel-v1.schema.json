@@ -1,0 +1,113 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$comment": "OpsTend's panel v1 (contract C4 of docs/design-publishing-and-panels.md), written here from the contract until OpsTend publishes docs/reference/panel.schema.json; CI runs `opstend panel check` once OpsTend has it.",
+  "title": "panel v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["pages"],
+  "properties": {
+    "texts": {
+      "type": "object",
+      "propertyNames": {"pattern": "^[a-z]{2}$"},
+      "additionalProperties": {"type": "object", "additionalProperties": {"type": "string"}}
+    },
+    "pages": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "title", "sections"],
+        "properties": {
+          "id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,30}$"},
+          "title": {"type": "string", "minLength": 1},
+          "sections": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/section"}}
+        }
+      }
+    }
+  },
+  "$defs": {
+    "format": {"enum": ["text", "bool", "number", "datetime", "bytes", "list"]},
+    "field": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["key", "label"],
+      "properties": {
+        "key": {"type": "string", "minLength": 1},
+        "label": {"type": "string", "minLength": 1},
+        "format": {"$ref": "#/$defs/format"}
+      }
+    },
+    "action_ref": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["action", "label"],
+      "properties": {
+        "action": {"type": "string"},
+        "label": {"type": "string", "minLength": 1},
+        "args": {"type": "object", "additionalProperties": {"type": "string"}}
+      }
+    },
+    "section": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "source", "items"],
+          "properties": {
+            "type": {"const": "facts"},
+            "title": {"type": "string"},
+            "source": {"type": "string"},
+            "items": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/field"}}
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "source", "key", "columns"],
+          "properties": {
+            "type": {"const": "table"},
+            "title": {"type": "string"},
+            "source": {"type": "string"},
+            "key": {"type": "string"},
+            "columns": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/field"}},
+            "row_actions": {"type": "array", "items": {"$ref": "#/$defs/action_ref"}}
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "source", "submit"],
+          "properties": {
+            "type": {"const": "form"},
+            "title": {"type": "string"},
+            "source": {"type": "string"},
+            "submit": {"type": "string"}
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "actions"],
+          "properties": {
+            "type": {"const": "actions"},
+            "title": {"type": "string"},
+            "actions": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/action_ref"}}
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "label", "service", "port"],
+          "properties": {
+            "type": {"const": "link"},
+            "title": {"type": "string"},
+            "label": {"type": "string", "minLength": 1},
+            "service": {"type": "string"},
+            "port": {"type": "integer", "minimum": 1, "maximum": 65535}
+          }
+        }
+      ]
+    }
+  }
+}

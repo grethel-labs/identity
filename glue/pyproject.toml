@@ -1,0 +1,21 @@
+[project]
+name = "identity-glue"
+dynamic = ["version"]
+description = "Configures authentik through its API for OpsTend: sign-in for published names, the Directory as a source, OIDC clients and the panel."
+readme = "README.md"
+license = "Apache-2.0"
+requires-python = ">=3.13"
+dependencies = ["httpx>=0.28"]
+
+[project.scripts]
+identity-glue = "identity_glue.cli:main"
+
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[tool.hatch.version]
+path = "identity_glue/__init__.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["identity_glue"]

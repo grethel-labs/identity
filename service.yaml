@@ -1,6 +1,6 @@
 schemaVersion: v0alpha1
 name: identity
-status: scaffold
+status: release-candidate
 capabilities:
   implemented: [validate, status]
   not_implemented: [plan, apply, health, backup, restore, upgrade, destroy]

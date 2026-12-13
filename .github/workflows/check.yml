@@ -1,16 +1,138 @@
-name: Scaffold checks
+name: Checks
+
 on:
   push:
+    branches: [main]
   pull_request:
   workflow_call:
+
 permissions:
   contents: read
+
+concurrency:
+  group: check-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  UV_VERSION: "0.13.10"
+
 jobs:
-  validate:
-    runs-on: ubuntu-latest
+  checks:
+    name: lint, types, tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          python-version: '3.12'
-      - run: python3 -m unittest discover -s tests
+          persist-credentials: false
+          # tests/test_glue_build.py compares glue/ with the commit the adapter builds.
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: false
+      - run: uv sync --locked
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      - run: uv run mypy
+      - name: The glue image installs exactly the locked packages
+        run: |
+          uv export --package identity-glue --no-dev --no-emit-project --no-emit-workspace \
+            --format requirements-txt -o "$RUNNER_TEMP/requirements.txt" --quiet
+          diff <(grep -v '^#' glue/requirements.txt) <(grep -v '^#' "$RUNNER_TEMP/requirements.txt")
+      - name: The fake authentik of the tests speaks the API of the release the adapter runs
+        run: |
+          version=$(grep -oP 'ghcr\.io/goauthentik/server:\K[0-9.]+(?=@)' integration/opstend/adapter.yaml | head -1)
+          curl -fsSL "https://raw.githubusercontent.com/goauthentik/authentik/version/$version/schema.yml" \
+            -o "$RUNNER_TEMP/schema.yml"
+          uv run python scripts/authentik_api_subset.py "$RUNNER_TEMP/schema.yml" | diff tests/authentik_api.json -
+      - name: Fetch the commit the adapter builds the glue from
+        run: |
+          commit=$(grep -oP '^  commit: "\K[0-9a-f]{40}' integration/opstend/adapter.yaml || true)
+          if [ -n "$commit" ]; then git fetch --quiet --no-tags origin "$commit" || true; fi
+      - run: uv run pytest -v
+
+  opstend:
+    name: the adapter in OpsTend
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: false
+      - name: Install OpsTend from its main branch
+        run: |
+          uv venv --python 3.13 "$RUNNER_TEMP/opstend"
+          VIRTUAL_ENV="$RUNNER_TEMP/opstend" uv pip install --quiet \
+            "opstend @ git+https://github.com/grethel-labs/opstend@main"
+      - name: OpsTend reads the adapter
+        run: |
+          "$RUNNER_TEMP/opstend/bin/python" scripts/opstend_check.py integration/opstend/adapter.yaml
+      - name: OpsTend checks the panel
+        run: |
+          opstend="$RUNNER_TEMP/opstend/bin/opstend"
+          if ! "$opstend" panel check --help > /dev/null 2>&1; then
+            echo "::notice title=panel check skipped::'opstend panel check' is not on OpsTend's main branch yet; the panel is checked by tests/test_panel.py only."
+            exit 0
+          fi
+          "$opstend" panel check integration/opstend/adapter.yaml
+
+  authentik:
+    name: the glue against authentik
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Build the glue image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: glue
+          file: glue/Containerfile
+          load: true
+          tags: identity-glue:ci
+          provenance: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: false
+      - run: uv sync --locked
+      - name: Run the adapter's services as OpsTend does and every action against them
+        run: uv run python scripts/integration_test.py identity-glue:ci
+
+  image:
+    name: glue image (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Build the image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: glue
+          file: glue/Containerfile
+          load: true
+          tags: identity-glue:ci
+          provenance: false
+      - name: The image says its version, as the user it runs as, read-only
+        run: |
+          docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges \
+            identity-glue:ci --version
+          docker image inspect identity-glue:ci --format '{{.Size}} bytes, user {{.Config.User}}'
