@@ -224,3 +224,9 @@ def test_panel_actions_are_there(adapter: dict[str, Any]) -> None:
     assert found["mfa-reset"]["role"] == "admin"
     for changing in ("guest-add", "guest-remove", "mfa-reset"):
         assert found[changing]["preview"] is True
+
+
+def test_the_adapter_has_no_yaml_anchors() -> None:
+    """OpsTend's import refuses anchors and aliases, which could expand a small file."""
+    tokens = yaml.scan(ADAPTER.read_text(encoding="utf-8"))
+    assert not [t for t in tokens if isinstance(t, (yaml.AnchorToken, yaml.AliasToken))]
