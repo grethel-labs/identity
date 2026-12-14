@@ -1,7 +1,9 @@
 """`identity-glue run`: the glue's own container.
 
 It waits for authentik, then keeps authentik's configuration in the state OpsTend gave
-(the Directory as a source) at the start and every ten minutes. A failure is logged and
+(the Directory as a source) and its sign-in rules (a second factor for everyone, a
+pause after three wrong passwords; see `protection`) at the start and every ten minutes.
+Each part is tried even when another fails. A failure is logged and
 tried again at the next round; the container does not stop for it, so that a Directory
 that cannot be reached never makes the glue restart over and over.
 """
@@ -15,7 +17,7 @@ import time
 from collections.abc import Callable, Mapping
 from types import FrameType
 
-from identity_glue import directory
+from identity_glue import directory, protection
 from identity_glue.api import Api
 from identity_glue.config import Config, load, secrets_of
 from identity_glue.errors import GlueError
@@ -33,8 +35,18 @@ def log(line: str) -> None:
 def one_round(config: Config, api: Api, first: bool) -> None:
     """Everything the glue keeps right; raises when a part failed."""
     api.wait_ready(START_WAIT)
-    state = directory.ensure_source(api, config, first=first)
-    log(f"directory: {state}")
+    parts: list[tuple[str, Callable[[], str]]] = [
+        ("sign-in rules", lambda: protection.ensure(api)),
+        ("directory", lambda: directory.ensure_source(api, config, first=first)),
+    ]
+    failed: list[str] = []
+    for name, part in parts:
+        try:
+            log(f"{name}: {part()}")
+        except GlueError as exc:
+            failed.append(f"{name}: {exc}")
+    if failed:
+        raise GlueError("; ".join(failed))
 
 
 def run(

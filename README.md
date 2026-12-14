@@ -39,6 +39,11 @@ authentik 2026.11.0; they have not run on a fleet yet. No release is published.
   glue makes an LDAP source of FreeIPA (LDAPS, the Directory's own authority, a read-only
   bind account) and keeps it as set; authentik syncs people and groups from it. Passwords
   stay in FreeIPA: authentik checks them there at sign-in.
+- **A second factor for everyone.** Whoever signs in without one sets one up first: a
+  passkey (Face ID, Touch ID, Windows Hello, a security key) or an authenticator app.
+- **A pause after three wrong passwords.** The third wrong password in a row ends the
+  attempt; that name and that address then wait five minutes before the next one. No
+  administrator has to unlock anything.
 - **Guests and second factors.** Accounts outside the Directory, with a password shown
   once, and a reset of a person's second factors.
 - **A panel in OpsTend.** Pages for the sign-in state, the people, the groups and the
@@ -54,7 +59,7 @@ authentik 2026.11.0; they have not run on a fleet yet. No release is published.
 | Path | What it is |
 | --- | --- |
 | [`integration/opstend/adapter.yaml`](integration/opstend/adapter.yaml) | the OpsTend adapter: authentik server and worker, PostgreSQL, the glue; settings, actions, `forward_auth`, panel |
-| [`glue/`](glue/) | `identity-glue`, Python 3.13 with httpx only: a service that keeps the Directory's source as set, and one command per action |
+| [`glue/`](glue/) | `identity-glue`, Python 3.13 with httpx only: a service that keeps the Directory's source and the sign-in rules as set, and one command per action |
 | [`tests/`](tests/) | the glue against a fake authentik whose requests are checked against authentik's API schema; the adapter against OpsTend's contracts |
 | [`scripts/integration_test.py`](scripts/integration_test.py) | runs the services as OpsTend would and every action against a real authentik |
 | `bin/service`, `config/`, `examples/` | the local service contract of the Grethel Labs repositories |

@@ -1,0 +1,118 @@
+"""Sign-in rules the glue keeps: a second factor for everyone, and a pause after three
+wrong passwords."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+
+import pytest
+
+from conftest import api_for
+from fake_authentik import Fake
+from identity_glue import protection
+from identity_glue.api import Api
+from identity_glue.config import load
+from identity_glue.errors import GlueError
+
+
+@pytest.fixture
+def api(fake: Fake, env: dict[str, str]) -> Api:
+    make: Callable[..., Api] = api_for(fake)
+    return make(load(env))
+
+
+def login_flow(fake: Fake) -> str:
+    return str(next(b["flow_authentication"] for b in fake.brands.values() if b["default"]))
+
+
+def test_everyone_needs_a_second_factor_and_can_set_up_a_passkey_or_an_app(
+    fake: Fake, api: Api
+) -> None:
+    protection.ensure(api)
+    validate = fake.stage_named("default-authentication-mfa-validation")
+    assert validate["not_configured_action"] == "configure"
+    assert validate["configuration_stages"] == [
+        fake.stage_named("default-authenticator-webauthn-setup")["pk"],
+        fake.stage_named("default-authenticator-totp-setup")["pk"],
+    ]
+
+
+def test_the_third_wrong_password_ends_the_attempt(fake: Fake, api: Api) -> None:
+    protection.ensure(api)
+    password = fake.stage_named("default-authentication-password")
+    assert password["failed_attempts_before_cancel"] == 3
+    # authentik's own lockout needs an administrator to unlock: it stays off.
+    assert password["failed_attempts_before_lockout"] == 0
+
+
+def test_after_three_failures_a_name_or_address_waits(fake: Fake, api: Api) -> None:
+    protection.ensure(api)
+    (policy,) = fake.reputation.values()
+    assert policy["name"] == protection.LOCK_POLICY
+    assert (policy["check_ip"], policy["check_username"], policy["threshold"]) == (True, True, -3)
+    deny = fake.stage_named(protection.DENY_STAGE)
+    assert "5" in deny["deny_message"]
+    flow = login_flow(fake)
+    bindings = sorted(
+        (b for b in fake.flow_bindings.values() if b["target"] == flow), key=lambda b: b["order"]
+    )
+    names = [fake.stages[b["stage"]]["name"] for b in bindings]
+    # Asked after the name is known, before the password.
+    assert names.index("default-authentication-identification") < names.index(protection.DENY_STAGE)
+    assert names.index(protection.DENY_STAGE) < names.index("default-authentication-password")
+    binding = next(b for b in bindings if b["stage"] == deny["pk"])
+    assert binding["evaluate_on_plan"] is False
+    assert binding["re_evaluate_policies"] is True
+    (rule,) = [
+        b for b in fake.bindings.values() if b["target"] == binding["policybindingmodel_ptr_id"]
+    ]
+    assert rule["policy"] == policy["pk"]
+    assert not rule.get("negate")
+
+
+def test_a_second_round_changes_nothing(fake: Fake, api: Api) -> None:
+    protection.ensure(api)
+    before = len(fake.writes())
+    assert protection.ensure(api) == "unchanged"
+    assert len(fake.writes()) == before
+
+
+def test_settings_changed_by_hand_are_put_back(fake: Fake, api: Api) -> None:
+    protection.ensure(api)
+    fake.stage_named("default-authentication-mfa-validation")["not_configured_action"] = "skip"
+    fake.stage_named("default-authentication-password")["failed_attempts_before_cancel"] = 5
+    (policy,) = fake.reputation.values()
+    policy["threshold"] = -50
+    protection.ensure(api)
+    assert (
+        fake.stage_named("default-authentication-mfa-validation")["not_configured_action"]
+        == "configure"
+    )
+    assert fake.stage_named("default-authentication-password")["failed_attempts_before_cancel"] == 3
+    assert policy["threshold"] == -3
+
+
+def test_a_lost_rule_binding_is_made_again(fake: Fake, api: Api) -> None:
+    protection.ensure(api)
+    fake.bindings.clear()
+    protection.ensure(api)
+    assert len(fake.bindings) == 1
+
+
+def test_without_a_passkey_setup_stage_it_says_so(fake: Fake, api: Api) -> None:
+    webauthn = fake.stage_named("default-authenticator-webauthn-setup")
+    del fake.stages[webauthn["pk"]]
+    with pytest.raises(GlueError, match="passkey"):
+        protection.ensure(api)
+    assert (
+        fake.stage_named("default-authentication-mfa-validation")["not_configured_action"] == "skip"
+    )
+
+
+def test_a_flow_without_a_password_step_is_left_alone(fake: Fake, api: Api) -> None:
+    password = fake.stage_named("default-authentication-password")
+    for pk in [k for k, b in fake.flow_bindings.items() if b["stage"] == password["pk"]]:
+        del fake.flow_bindings[pk]
+    with pytest.raises(GlueError, match="password"):
+        protection.ensure(api)
+    assert fake.writes() == []

@@ -116,6 +116,35 @@
     "query": []
    }
   },
+  "/core/brands/": {
+   "get": {
+    "body": null,
+    "query": [
+     "brand_uuid",
+     "branding_default_flow_background",
+     "branding_favicon",
+     "branding_logo",
+     "branding_title",
+     "client_certificates",
+     "default",
+     "domain",
+     "flow_authentication",
+     "flow_device_code",
+     "flow_invalidation",
+     "flow_lockdown",
+     "flow_recovery",
+     "flow_request",
+     "flow_unenrollment",
+     "flow_user_settings",
+     "flow_user_switch",
+     "ordering",
+     "page",
+     "page_size",
+     "search",
+     "web_certificate"
+    ]
+   }
+  },
   "/core/groups/": {
    "get": {
     "body": null,
@@ -261,6 +290,63 @@
     "query": []
    }
   },
+  "/flows/bindings/": {
+   "get": {
+    "body": null,
+    "query": [
+     "evaluate_on_plan",
+     "fsb_uuid",
+     "invalid_response_action",
+     "order",
+     "ordering",
+     "page",
+     "page_size",
+     "pbm_uuid",
+     "policies",
+     "policy_engine_mode",
+     "re_evaluate_policies",
+     "search",
+     "stage",
+     "target"
+    ]
+   },
+   "post": {
+    "body": {
+     "properties": {
+      "evaluate_on_plan": [],
+      "invalid_response_action": [],
+      "order": [],
+      "policy_engine_mode": [],
+      "re_evaluate_policies": [],
+      "stage": [],
+      "target": []
+     },
+     "required": [
+      "order",
+      "stage",
+      "target"
+     ]
+    },
+    "query": []
+   }
+  },
+  "/flows/bindings/{fsb_uuid}/": {
+   "patch": {
+    "body": {
+     "properties": {
+      "evaluate_on_plan": [],
+      "invalid_response_action": [],
+      "order": [],
+      "policy_engine_mode": [],
+      "re_evaluate_policies": [],
+      "stage": [],
+      "target": []
+     },
+     "required": []
+    },
+    "query": []
+   }
+  },
   "/flows/instances/": {
    "get": {
     "body": null,
@@ -354,6 +440,55 @@
   "/policies/bindings/{policy_binding_uuid}/": {
    "delete": {
     "body": null,
+    "query": []
+   }
+  },
+  "/policies/reputation/": {
+   "get": {
+    "body": null,
+    "query": [
+     "check_ip",
+     "check_username",
+     "created",
+     "execution_logging",
+     "last_updated",
+     "name",
+     "ordering",
+     "page",
+     "page_size",
+     "policy_uuid",
+     "search",
+     "threshold"
+    ]
+   },
+   "post": {
+    "body": {
+     "properties": {
+      "check_ip": [],
+      "check_username": [],
+      "execution_logging": [],
+      "name": [],
+      "threshold": []
+     },
+     "required": [
+      "name"
+     ]
+    },
+    "query": []
+   }
+  },
+  "/policies/reputation/{policy_uuid}/": {
+   "patch": {
+    "body": {
+     "properties": {
+      "check_ip": [],
+      "check_username": [],
+      "execution_logging": [],
+      "name": [],
+      "threshold": []
+     },
+     "required": []
+    },
     "query": []
    }
   },
@@ -718,6 +853,127 @@
      "source__slug",
      "user"
     ]
+   }
+  },
+  "/stages/authenticator/totp/": {
+   "get": {
+    "body": null,
+    "query": [
+     "configure_flow",
+     "digits",
+     "friendly_name",
+     "name",
+     "ordering",
+     "page",
+     "page_size",
+     "search",
+     "stage_uuid"
+    ]
+   }
+  },
+  "/stages/authenticator/validate/{stage_uuid}/": {
+   "get": {
+    "body": null,
+    "query": []
+   },
+   "patch": {
+    "body": {
+     "properties": {
+      "configuration_stages": [],
+      "device_classes": [],
+      "email_otp_throttling_factor": [],
+      "last_auth_threshold": [],
+      "name": [],
+      "not_configured_action": [],
+      "sms_otp_throttling_factor": [],
+      "static_otp_throttling_factor": [],
+      "totp_otp_throttling_factor": [],
+      "webauthn_additional_accepted_origins": [],
+      "webauthn_allowed_device_types": [],
+      "webauthn_hints": [],
+      "webauthn_user_verification": []
+     },
+     "required": []
+    },
+    "query": []
+   }
+  },
+  "/stages/authenticator/webauthn/": {
+   "get": {
+    "body": null,
+    "query": [
+     "authenticator_attachment",
+     "configure_flow",
+     "device_type_restrictions",
+     "max_attempts",
+     "name",
+     "ordering",
+     "page",
+     "page_size",
+     "resident_key_requirement",
+     "search",
+     "user_verification"
+    ]
+   }
+  },
+  "/stages/deny/": {
+   "get": {
+    "body": null,
+    "query": [
+     "deny_message",
+     "name",
+     "ordering",
+     "page",
+     "page_size",
+     "search",
+     "stage_uuid"
+    ]
+   },
+   "post": {
+    "body": {
+     "properties": {
+      "deny_message": [],
+      "name": []
+     },
+     "required": [
+      "name"
+     ]
+    },
+    "query": []
+   }
+  },
+  "/stages/deny/{stage_uuid}/": {
+   "patch": {
+    "body": {
+     "properties": {
+      "deny_message": [],
+      "name": []
+     },
+     "required": []
+    },
+    "query": []
+   }
+  },
+  "/stages/password/{stage_uuid}/": {
+   "get": {
+    "body": null,
+    "query": []
+   },
+   "patch": {
+    "body": {
+     "properties": {
+      "allow_show_password": [],
+      "backends": [],
+      "configure_flow": [],
+      "failed_attempts_before_cancel": [],
+      "failed_attempts_before_lockout": [],
+      "last_attempt_warning_message": [],
+      "lockout_message": [],
+      "name": []
+     },
+     "required": []
+    },
+    "query": []
    }
   }
  },

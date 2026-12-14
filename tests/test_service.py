@@ -34,3 +34,23 @@ def test_a_stop_ends_it_between_rounds(fake: Fake, env: dict[str, str]) -> None:
     stop.set()
     assert run(env, api=api_for(fake), stop=stop) == 0
     assert fake.calls == []
+
+
+def test_a_round_sets_the_sign_in_rules(
+    fake: Fake, env: dict[str, str], capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert run(env, api=api_for(fake), rounds=1) == 0
+    validate = fake.stage_named("default-authentication-mfa-validation")
+    assert validate["not_configured_action"] == "configure"
+    assert "sign-in rules: changed" in capsys.readouterr().err
+
+
+def test_a_directory_problem_does_not_stop_the_sign_in_rules(
+    fake: Fake, env: dict[str, str], capsys: pytest.CaptureFixture[str]
+) -> None:
+    env["OPSTEND_DIRECTORY_URL"] = "ldaps://ipa.example.org"  # the rest of it is missing
+    assert run(env, api=api_for(fake), rounds=1, pause=lambda s: None) == 0
+    err = capsys.readouterr().err
+    assert "not done, again in 60 s" in err
+    assert "directory" in err
+    assert fake.stage_named("default-authentication-password")["failed_attempts_before_cancel"] == 3
