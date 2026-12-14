@@ -230,3 +230,12 @@ def test_the_adapter_has_no_yaml_anchors() -> None:
     """OpsTend's import refuses anchors and aliases, which could expand a small file."""
     tokens = yaml.scan(ADAPTER.read_text(encoding="utf-8"))
     assert not [t for t in tokens if isinstance(t, (yaml.AnchorToken, yaml.AliasToken))]
+
+
+def test_failed_sign_ins_are_forgotten_after_five_minutes(adapter: dict[str, Any]) -> None:
+    """The pause after three wrong passwords (identity_glue.protection) lasts as long as
+    authentik remembers the failures."""
+    services = {s["name"]: s for s in adapter["services"]}
+    for name in ("server", "worker"):
+        env = {e["name"]: e.get("value") for e in services[name]["env"] if "name" in e}
+        assert env.get("AUTHENTIK_REPUTATION__EXPIRY") == "300", name

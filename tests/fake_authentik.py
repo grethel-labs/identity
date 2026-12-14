@@ -44,6 +44,33 @@ DEVICE_TYPES = {
 }
 
 
+# authentik's own defaults of the stages the glue changes (blueprints of 2026.11).
+PASSWORD_DEFAULTS: dict[str, Any] = {
+    "backends": [
+        "authentik.core.auth.InbuiltBackend",
+        "authentik.core.auth.TokenBackend",
+        "authentik.sources.ldap.auth.LDAPBackend",
+    ],
+    "failed_attempts_before_cancel": 5,
+    "failed_attempts_before_lockout": 0,
+}
+VALIDATE_DEFAULTS: dict[str, Any] = {
+    "not_configured_action": "skip",
+    "device_classes": ["static", "totp", "webauthn", "duo", "sms", "email"],
+    "configuration_stages": [],
+}
+STAGE_MODELS = {
+    "identification": "authentik_stages_identification.identificationstage",
+    "password": "authentik_stages_password.passwordstage",
+    "validate": "authentik_stages_authenticator_validate.authenticatorvalidatestage",
+    "login": "authentik_stages_user_login.userloginstage",
+    "webauthn": "authentik_stages_authenticator_webauthn.authenticatorwebauthnstage",
+    "totp": "authentik_stages_authenticator_totp.authenticatortotpstage",
+    "static": "authentik_stages_authenticator_static.authenticatorstaticstage",
+    "deny": "authentik_stages_deny.denystage",
+}
+
+
 class Refused(Exception):  # noqa: N818 - authentik refused the request
     def __init__(self, status: int, body: Any) -> None:
         super().__init__(status)
@@ -86,6 +113,10 @@ class Fake:
     user_connections: list[dict[str, Any]] = field(default_factory=list)
     group_connections: list[dict[str, Any]] = field(default_factory=list)
     devices: list[dict[str, Any]] = field(default_factory=list)
+    brands: dict[str, dict[str, Any]] = field(default_factory=dict)
+    stages: dict[str, dict[str, Any]] = field(default_factory=dict)
+    flow_bindings: dict[str, dict[str, Any]] = field(default_factory=dict)
+    reputation: dict[str, dict[str, Any]] = field(default_factory=dict)
     sync_status: dict[str, Any] = field(
         default_factory=lambda: {"is_running": False, "last_sync_status": None}
     )
@@ -111,6 +142,25 @@ class Fake:
         ):
             pk = str(uuid.uuid4())
             self.flows[pk] = {"pk": pk, "slug": slug, "name": slug}
+        login = next(f for f in self.flows.values() if f["slug"] == "default-authentication-flow")
+        brand = str(uuid.uuid4())
+        self.brands[brand] = {
+            "brand_uuid": brand,
+            "domain": "authentik-default",
+            "default": True,
+            "flow_authentication": login["pk"],
+        }
+        for order, kind, name, extra in (
+            (10, "identification", "default-authentication-identification", {}),
+            (20, "password", "default-authentication-password", PASSWORD_DEFAULTS),
+            (30, "validate", "default-authentication-mfa-validation", VALIDATE_DEFAULTS),
+            (100, "login", "default-authentication-login", {}),
+        ):
+            stage = self.add_stage(kind, name, **extra)
+            self.bind_stage(login["pk"], stage["pk"], order)
+        self.add_stage("webauthn", "default-authenticator-webauthn-setup")
+        self.add_stage("totp", "default-authenticator-totp-setup")
+        self.add_stage("static", "default-authenticator-static-setup")
         kp = str(uuid.uuid4())
         self.keypairs[kp] = {
             "pk": kp,
@@ -174,6 +224,32 @@ class Fake:
         }
         self.devices.append(device)
         return device
+
+    def add_stage(self, kind: str, name: str, **fields: Any) -> dict[str, Any]:
+        pk = str(uuid.uuid4())
+        stage = {"pk": pk, "name": name, "kind": kind, **json.loads(json.dumps(fields))}
+        self.stages[pk] = stage
+        return stage
+
+    def bind_stage(self, flow: str, stage: str, order: int, **fields: Any) -> dict[str, Any]:
+        pk = str(uuid.uuid4())
+        binding = {
+            "pk": pk,
+            "policybindingmodel_ptr_id": str(uuid.uuid4()),
+            "target": flow,
+            "stage": stage,
+            "order": order,
+            "evaluate_on_plan": False,
+            "re_evaluate_policies": True,
+            "policy_engine_mode": "any",
+            "invalid_response_action": "retry",
+            **fields,
+        }
+        self.flow_bindings[pk] = binding
+        return binding
+
+    def stage_named(self, name: str) -> dict[str, Any]:
+        return next(s for s in self.stages.values() if s["name"] == name)
 
     def writes(self) -> list[Call]:
         return [c for c in self.calls if c.method != "GET"]
@@ -487,8 +563,12 @@ class Fake:
     def _post_policies_bindings(self, a: list[str], q: Any, b: dict[str, Any]) -> tuple[int, Any]:
         if b.get("group") and b["group"] not in self.groups:
             raise Refused(400, {"group": ["Invalid pk - object does not exist."]})
-        if not any(x["pbm_uuid"] == b["target"] for x in self.applications.values()):
+        targets = {x["pbm_uuid"] for x in self.applications.values()}
+        targets |= {x["policybindingmodel_ptr_id"] for x in self.flow_bindings.values()}
+        if b["target"] not in targets:
             raise Refused(400, {"target": ["Invalid pk - object does not exist."]})
+        if b.get("policy") and b["policy"] not in self.reputation:
+            raise Refused(400, {"policy": ["Invalid pk - object does not exist."]})
         pk = str(uuid.uuid4())
         self.bindings[pk] = {"pk": pk, "enabled": True, **b}
         return 201, dict(self.bindings[pk])
@@ -503,6 +583,137 @@ class Fake:
     # /flows
     def _get_flows_instances(self, a: list[str], q: Any, b: Any) -> tuple[int, Any]:
         return 200, self._page(self._filter(list(self.flows.values()), q, {"slug": "slug"}), q)
+
+    def _stage_view(self, stage: dict[str, Any]) -> dict[str, Any]:
+        return {
+            **{k: v for k, v in stage.items() if k != "kind"},
+            "meta_model_name": STAGE_MODELS[stage["kind"]],
+            "component": f"ak-stage-{stage['kind']}-form",
+        }
+
+    def _binding_view(self, binding: dict[str, Any]) -> dict[str, Any]:
+        stage = self.stages[binding["stage"]]
+        return {**binding, "stage_obj": self._stage_view(stage)}
+
+    def _get_flows_bindings(self, a: list[str], q: Any, b: Any) -> tuple[int, Any]:
+        items = [
+            self._binding_view(x)
+            for x in sorted(self.flow_bindings.values(), key=lambda x: x["order"])
+        ]
+        return 200, self._page(self._filter(items, q, {"target": "target", "stage": "stage"}), q)
+
+    def _post_flows_bindings(self, a: list[str], q: Any, b: dict[str, Any]) -> tuple[int, Any]:
+        if b["target"] not in self.flows:
+            raise Refused(400, {"target": ["Invalid pk - object does not exist."]})
+        if b["stage"] not in self.stages:
+            raise Refused(400, {"stage": ["Invalid pk - object does not exist."]})
+        if any(
+            x["target"] == b["target"] and x["order"] == b["order"]
+            for x in self.flow_bindings.values()
+        ):
+            raise Refused(400, {"non_field_errors": ["The fields target, order must be unique."]})
+        rest = {k: v for k, v in b.items() if k not in ("target", "stage", "order")}
+        binding = self.bind_stage(b["target"], b["stage"], b["order"], **rest)
+        return 201, self._binding_view(binding)
+
+    def _patch_flows_bindings_fsb_uuid(
+        self, a: list[str], q: Any, b: dict[str, Any]
+    ) -> tuple[int, Any]:
+        binding = self.flow_bindings.get(a[0])
+        if binding is None:
+            raise Refused(404, {"detail": "Not found."})
+        binding.update(b)
+        return 200, self._binding_view(binding)
+
+    # /core/brands
+    def _get_core_brands(self, a: list[str], q: Any, b: Any) -> tuple[int, Any]:
+        items = list(self.brands.values())
+        if "default" in q:
+            items = [i for i in items if str(i["default"]).lower() == q["default"][0]]
+        return 200, self._page(items, q)
+
+    # /stages
+    def _stages_of(self, kind: str, q: Any) -> tuple[int, Any]:
+        items = [self._stage_view(s) for s in self.stages.values() if s["kind"] == kind]
+        return 200, self._page(self._filter(items, q, {"name": "name"}), q)
+
+    def _stage(self, kind: str, pk: str) -> dict[str, Any]:
+        stage = self.stages.get(pk)
+        if stage is None or stage["kind"] != kind:
+            raise Refused(404, {"detail": "Not found."})
+        return stage
+
+    def _patch_stage(self, kind: str, pk: str, b: dict[str, Any]) -> tuple[int, Any]:
+        stage = self._stage(kind, pk)
+        for key in ("configuration_stages",):
+            if any(x not in self.stages for x in b.get(key, [])):
+                raise Refused(400, {key: ["Invalid pk - object does not exist."]})
+        stage.update(json.loads(json.dumps(b)))
+        return 200, self._stage_view(stage)
+
+    def _get_stages_authenticator_validate_stage_uuid(
+        self, a: list[str], q: Any, b: Any
+    ) -> tuple[int, Any]:
+        return 200, self._stage_view(self._stage("validate", a[0]))
+
+    def _patch_stages_authenticator_validate_stage_uuid(
+        self, a: list[str], q: Any, b: dict[str, Any]
+    ) -> tuple[int, Any]:
+        return self._patch_stage("validate", a[0], b)
+
+    def _get_stages_authenticator_webauthn(self, a: list[str], q: Any, b: Any) -> tuple[int, Any]:
+        return self._stages_of("webauthn", q)
+
+    def _get_stages_authenticator_totp(self, a: list[str], q: Any, b: Any) -> tuple[int, Any]:
+        return self._stages_of("totp", q)
+
+    def _get_stages_password_stage_uuid(self, a: list[str], q: Any, b: Any) -> tuple[int, Any]:
+        return 200, self._stage_view(self._stage("password", a[0]))
+
+    def _patch_stages_password_stage_uuid(
+        self, a: list[str], q: Any, b: dict[str, Any]
+    ) -> tuple[int, Any]:
+        return self._patch_stage("password", a[0], b)
+
+    def _get_stages_deny(self, a: list[str], q: Any, b: Any) -> tuple[int, Any]:
+        return self._stages_of("deny", q)
+
+    def _post_stages_deny(self, a: list[str], q: Any, b: dict[str, Any]) -> tuple[int, Any]:
+        if any(s["name"] == b["name"] for s in self.stages.values()):
+            raise Refused(400, {"name": ["stage with this name already exists."]})
+        return 201, self._stage_view(self.add_stage("deny", **b))
+
+    def _patch_stages_deny_stage_uuid(
+        self, a: list[str], q: Any, b: dict[str, Any]
+    ) -> tuple[int, Any]:
+        return self._patch_stage("deny", a[0], b)
+
+    # /policies/reputation
+    def _get_policies_reputation(self, a: list[str], q: Any, b: Any) -> tuple[int, Any]:
+        items = self._filter(list(self.reputation.values()), q, {"name": "name"})
+        return 200, self._page(items, q)
+
+    def _post_policies_reputation(self, a: list[str], q: Any, b: dict[str, Any]) -> tuple[int, Any]:
+        if any(p["name"] == b["name"] for p in self.reputation.values()):
+            raise Refused(400, {"name": ["policy with this name already exists."]})
+        pk = str(uuid.uuid4())
+        self.reputation[pk] = {
+            "pk": pk,
+            "check_ip": True,
+            "check_username": True,
+            "threshold": -5,
+            **b,
+        }
+        return 201, dict(self.reputation[pk])
+
+    def _patch_policies_reputation_policy_uuid(
+        self, a: list[str], q: Any, b: dict[str, Any]
+    ) -> tuple[int, Any]:
+        policy = self.reputation.get(a[0])
+        if policy is None:
+            raise Refused(404, {"detail": "Not found."})
+        policy.update(b)
+        return 200, dict(policy)
 
     # /crypto
     def _get_crypto_certificatekeypairs(self, a: list[str], q: Any, b: Any) -> tuple[int, Any]:
