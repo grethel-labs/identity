@@ -70,6 +70,22 @@ def test_after_three_failures_a_name_or_address_waits(fake: Fake, api: Api) -> N
     assert not rule.get("negate")
 
 
+def test_a_good_sign_in_earns_no_credit_against_the_pause(fake: Fake, api: Api) -> None:
+    # authentik raises a name's and an address's score with every good sign-in (up to +5)
+    # and adds them up: three wrong passwords after a few good ones would not reach -3.
+    fake.settings["reputation_upper_limit"] = 5
+    fake.scores.update(
+        {
+            "a": {"reputation_uuid": "a", "identifier": "anna", "ip": "192.0.2.1", "score": 3},
+            "b": {"reputation_uuid": "b", "identifier": "x", "ip": "192.0.2.2", "score": -2},
+        }
+    )
+    assert "no credit" in protection.ensure(api)
+    assert fake.settings["reputation_upper_limit"] == 0
+    # credit earned before is gone; failures stay counted
+    assert list(fake.scores) == ["b"]
+
+
 def test_a_second_round_changes_nothing(fake: Fake, api: Api) -> None:
     protection.ensure(api)
     before = len(fake.writes())

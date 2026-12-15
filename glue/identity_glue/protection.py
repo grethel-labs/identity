@@ -9,8 +9,10 @@
   failure; a deny stage between the name and the password stops a name or an address at
   -3 or below with a message. authentik forgets reputation after
   `AUTHENTIK_REPUTATION__EXPIRY` seconds (300 in the adapter), so the pause lasts five
-  minutes. authentik's own password lockout stays off: only an administrator could lift
-  it.
+  minutes. A good sign-in earns no credit (authentik's `reputation_upper_limit` is 0):
+  authentik adds up the scores of the name and the address, and with credit from earlier
+  sign-ins three wrong passwords would not reach -3. authentik's own password lockout
+  stays off: only an administrator could lift it.
 
 The flow is the default brand's authentication flow. Every object is looked up by its
 fixed name first, and only what differs is written, so a round changes nothing when all
@@ -98,6 +100,14 @@ def ensure(api: Api) -> str:
     wanted = {"failed_attempts_before_cancel": ATTEMPTS, "failed_attempts_before_lockout": 0}
     if _patch_if(api, path, api.get(path), wanted):
         changed.append("attempts")
+
+    if api.get("/admin/settings/").get("reputation_upper_limit") != 0:
+        api.patch("/admin/settings/", {"reputation_upper_limit": 0})
+        # Credit earned before would still count until it expires.
+        for score in api.all("/policies/reputation/scores/"):
+            if int(score.get("score", 0)) > 0:
+                api.delete(f"/policies/reputation/scores/{score['reputation_uuid']}/")
+        changed.append("no credit")
 
     policy, made = _ensure_named(
         api,

@@ -117,6 +117,11 @@ class Fake:
     stages: dict[str, dict[str, Any]] = field(default_factory=dict)
     flow_bindings: dict[str, dict[str, Any]] = field(default_factory=dict)
     reputation: dict[str, dict[str, Any]] = field(default_factory=dict)
+    # authentik's system settings (only what the glue reads) and its reputation scores.
+    settings: dict[str, Any] = field(
+        default_factory=lambda: {"reputation_lower_limit": -5, "reputation_upper_limit": 5}
+    )
+    scores: dict[str, dict[str, Any]] = field(default_factory=dict)
     sync_status: dict[str, Any] = field(
         default_factory=lambda: {"is_running": False, "last_sync_status": None}
     )
@@ -381,6 +386,13 @@ class Fake:
     # /admin
     def _get_admin_version(self, a: list[str], q: Any, b: Any) -> tuple[int, Any]:
         return 200, {"version_current": self.version, "outdated": False}
+
+    def _get_admin_settings(self, a: list[str], q: Any, b: Any) -> tuple[int, Any]:
+        return 200, dict(self.settings)
+
+    def _patch_admin_settings(self, a: list[str], q: Any, b: dict[str, Any]) -> tuple[int, Any]:
+        self.settings.update(b)
+        return 200, dict(self.settings)
 
     # /core/users
     def _get_core_users(self, a: list[str], q: Any, b: Any) -> tuple[int, Any]:
@@ -714,6 +726,16 @@ class Fake:
             raise Refused(404, {"detail": "Not found."})
         policy.update(b)
         return 200, dict(policy)
+
+    def _get_policies_reputation_scores(self, a: list[str], q: Any, b: Any) -> tuple[int, Any]:
+        return 200, self._page(list(self.scores.values()), q)
+
+    def _delete_policies_reputation_scores_reputation_uuid(
+        self, a: list[str], q: Any, b: Any
+    ) -> tuple[int, Any]:
+        if self.scores.pop(a[0], None) is None:
+            raise Refused(404, {"detail": "Not found."})
+        return 204, None
 
     # /crypto
     def _get_crypto_certificatekeypairs(self, a: list[str], q: Any, b: Any) -> tuple[int, Any]:
