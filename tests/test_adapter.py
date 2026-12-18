@@ -232,10 +232,10 @@ def test_the_adapter_has_no_yaml_anchors() -> None:
     assert not [t for t in tokens if isinstance(t, (yaml.AnchorToken, yaml.AliasToken))]
 
 
-def test_failed_sign_ins_are_forgotten_after_five_minutes(adapter: dict[str, Any]) -> None:
-    """The pause after three wrong passwords (identity_glue.protection) lasts as long as
-    authentik remembers the failures."""
+def test_reputation_keeps_authentiks_own_memory(adapter: dict[str, Any]) -> None:
+    """The pause counts authentik's events (identity_glue.protection), not reputation
+    scores: their memory stays as authentik ships it."""
     services = {s["name"]: s for s in adapter["services"]}
     for name in ("server", "worker"):
         env = {e["name"]: e.get("value") for e in services[name]["env"] if "name" in e}
-        assert env.get("AUTHENTIK_REPUTATION__EXPIRY") == "300", name
+        assert "AUTHENTIK_REPUTATION__EXPIRY" not in env, name

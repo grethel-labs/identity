@@ -1,36 +1,5 @@
 {
  "paths": {
-  "/admin/settings/": {
-   "get": {
-    "body": null,
-    "query": []
-   },
-   "patch": {
-    "body": {
-     "properties": {
-      "avatars": [],
-      "base_url": [],
-      "default_token_duration": [],
-      "default_token_length": [],
-      "default_user_change_email": [],
-      "default_user_change_name": [],
-      "default_user_change_username": [],
-      "event_retention": [],
-      "flags": [],
-      "footer_links": [],
-      "gdpr_compliance": [],
-      "impersonation": [],
-      "impersonation_require_reason": [],
-      "pagination_default_page_size": [],
-      "pagination_max_page_size": [],
-      "reputation_lower_limit": [],
-      "reputation_upper_limit": []
-     },
-     "required": []
-    },
-    "query": []
-   }
-  },
   "/admin/version/": {
    "get": {
     "body": null,
@@ -474,6 +443,50 @@
     "query": []
    }
   },
+  "/policies/expression/": {
+   "get": {
+    "body": null,
+    "query": [
+     "created",
+     "execution_logging",
+     "expression",
+     "last_updated",
+     "name",
+     "ordering",
+     "page",
+     "page_size",
+     "policy_uuid",
+     "search"
+    ]
+   },
+   "post": {
+    "body": {
+     "properties": {
+      "execution_logging": [],
+      "expression": [],
+      "name": []
+     },
+     "required": [
+      "expression",
+      "name"
+     ]
+    },
+    "query": []
+   }
+  },
+  "/policies/expression/{policy_uuid}/": {
+   "patch": {
+    "body": {
+     "properties": {
+      "execution_logging": [],
+      "expression": [],
+      "name": []
+     },
+     "required": []
+    },
+    "query": []
+   }
+  },
   "/policies/reputation/": {
    "get": {
     "body": null,
@@ -491,56 +504,11 @@
      "search",
      "threshold"
     ]
-   },
-   "post": {
-    "body": {
-     "properties": {
-      "check_ip": [],
-      "check_username": [],
-      "execution_logging": [],
-      "name": [],
-      "threshold": []
-     },
-     "required": [
-      "name"
-     ]
-    },
-    "query": []
-   }
-  },
-  "/policies/reputation/scores/": {
-   "get": {
-    "body": null,
-    "query": [
-     "identifier",
-     "identifier_in",
-     "ip",
-     "ordering",
-     "page",
-     "page_size",
-     "score",
-     "search"
-    ]
-   }
-  },
-  "/policies/reputation/scores/{reputation_uuid}/": {
-   "delete": {
-    "body": null,
-    "query": []
    }
   },
   "/policies/reputation/{policy_uuid}/": {
-   "patch": {
-    "body": {
-     "properties": {
-      "check_ip": [],
-      "check_username": [],
-      "execution_logging": [],
-      "name": [],
-      "threshold": []
-     },
-     "required": []
-    },
+   "delete": {
+    "body": null,
     "query": []
    }
   },

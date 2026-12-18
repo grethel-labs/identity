@@ -3,6 +3,7 @@ wrong passwords."""
 
 from __future__ import annotations
 
+import uuid
 from collections.abc import Callable
 
 import pytest
@@ -47,9 +48,16 @@ def test_the_third_wrong_password_ends_the_attempt(fake: Fake, api: Api) -> None
 
 def test_after_three_failures_a_name_or_address_waits(fake: Fake, api: Api) -> None:
     protection.ensure(api)
-    (policy,) = fake.reputation.values()
-    assert policy["name"] == protection.LOCK_POLICY
-    assert (policy["check_ip"], policy["check_username"], policy["threshold"]) == (True, True, -3)
+    # authentik's own login_failed events of the last five minutes, by address or by name:
+    # no credit from good sign-ins, nothing that stays behind once it has expired.
+    (policy,) = fake.expression.values()
+    assert policy["name"] == protection.PAUSE_POLICY
+    assert "EventAction.LOGIN_FAILED" in policy["expression"]
+    assert "Q(client_ip=str(ak_client_ip))" in policy["expression"]
+    assert "Q(context__username=name)" in policy["expression"]
+    assert "timedelta(minutes=5)" in policy["expression"]
+    assert ">= 3" in policy["expression"]
+    assert fake.reputation == {}
     deny = fake.stage_named(protection.DENY_STAGE)
     assert "5" in deny["deny_message"]
     flow = login_flow(fake)
@@ -70,22 +78,6 @@ def test_after_three_failures_a_name_or_address_waits(fake: Fake, api: Api) -> N
     assert not rule.get("negate")
 
 
-def test_a_good_sign_in_earns_no_credit_against_the_pause(fake: Fake, api: Api) -> None:
-    # authentik raises a name's and an address's score with every good sign-in (up to +5)
-    # and adds them up: three wrong passwords after a few good ones would not reach -3.
-    fake.settings["reputation_upper_limit"] = 5
-    fake.scores.update(
-        {
-            "a": {"reputation_uuid": "a", "identifier": "anna", "ip": "192.0.2.1", "score": 3},
-            "b": {"reputation_uuid": "b", "identifier": "x", "ip": "192.0.2.2", "score": -2},
-        }
-    )
-    assert "no credit" in protection.ensure(api)
-    assert fake.settings["reputation_upper_limit"] == 0
-    # credit earned before is gone; failures stay counted
-    assert list(fake.scores) == ["b"]
-
-
 def test_a_second_round_changes_nothing(fake: Fake, api: Api) -> None:
     protection.ensure(api)
     before = len(fake.writes())
@@ -97,15 +89,46 @@ def test_settings_changed_by_hand_are_put_back(fake: Fake, api: Api) -> None:
     protection.ensure(api)
     fake.stage_named("default-authentication-mfa-validation")["not_configured_action"] = "skip"
     fake.stage_named("default-authentication-password")["failed_attempts_before_cancel"] = 5
-    (policy,) = fake.reputation.values()
-    policy["threshold"] = -50
+    (policy,) = fake.expression.values()
+    policy["expression"] = "return False"
     protection.ensure(api)
     assert (
         fake.stage_named("default-authentication-mfa-validation")["not_configured_action"]
         == "configure"
     )
     assert fake.stage_named("default-authentication-password")["failed_attempts_before_cancel"] == 3
-    assert policy["threshold"] == -3
+    assert policy["expression"] == protection.PAUSE_EXPRESSION
+
+
+def test_the_earlier_reputation_rule_goes(fake: Fake, api: Api) -> None:
+    # 0.2.0 paused by reputation score; authentik does not extend an expired score when it
+    # counts a new failure, so failures went uncounted until its cleanup.
+    deny = fake.add_stage("deny", protection.DENY_STAGE, deny_message=protection.MESSAGE)
+    flow = login_flow(fake)
+    binding = fake.bind_stage(flow, deny["pk"], 19)
+    old = str(uuid.uuid4())
+    fake.reputation[old] = {
+        "pk": old,
+        "name": "opstend-sign-in-pause",
+        "check_ip": True,
+        "check_username": True,
+        "threshold": -3,
+    }
+    rule = str(uuid.uuid4())
+    fake.bindings[rule] = {
+        "pk": rule,
+        "policy": old,
+        "target": binding["policybindingmodel_ptr_id"],
+        "order": 0,
+        "enabled": True,
+        "negate": False,
+    }
+    assert "earlier pause rule removed" in protection.ensure(api)
+    assert fake.reputation == {}
+    (only,) = [
+        b for b in fake.bindings.values() if b["target"] == binding["policybindingmodel_ptr_id"]
+    ]
+    assert only["policy"] == next(iter(fake.expression))
 
 
 def test_a_lost_rule_binding_is_made_again(fake: Fake, api: Api) -> None:
