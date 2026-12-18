@@ -1,7 +1,8 @@
 """OpenID Connect clients, for OpsTend's own sign-in through this service.
 
 `client-key-add <name> [redirect URI ...]` makes an OAuth2/OpenID provider of authentik
-(confidential, signed with authentik's own key pair, scopes openid, email and profile)
+(confidential, signed with authentik's own key pair, scopes openid, email and profile,
+the authorization code flow)
 and an application `opstend-client-<name>`, and prints the client id, its secret and
 the issuer once. A name that exists already is refused: its secret is never shown
 twice. Without a redirect URI the client accepts OpsTend's callback path on any HTTPS
@@ -24,6 +25,10 @@ SLUG = "opstend-client-"
 # OpsTend's OpenID Connect callback (opstend.identity.oidc.CALLBACK), on any HTTPS host.
 CALLBACK = r"^https://[^/?#]+/api/auth/oidc/callback$"
 SCOPES = ("openid", "email", "profile")
+# What OpsTend's sign-in uses. authentik 2026.11 lets a provider use only the grant types
+# it names, and one made by the API without them names none: every sign-in is refused
+# ("The request is otherwise malformed").
+GRANT_TYPES = ("authorization_code",)
 SIGNING_KEY = "authentik Self-signed Certificate"
 SIGNING_KEY_MANAGED = "goauthentik.io/crypto/jwt-managed"
 
@@ -86,6 +91,7 @@ def client_key_add(ctx: Context, request: Request) -> Result:
             "invalidation_flow": names.flow(api, names.INVALIDATION_FLOW),
             "client_type": "confidential",
             "client_secret": secret,
+            "grant_types": list(GRANT_TYPES),
             "redirect_uris": uris,
             "signing_key": signing_key(api),
             "property_mappings": scope_mappings(api),

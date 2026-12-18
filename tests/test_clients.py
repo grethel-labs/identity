@@ -23,6 +23,8 @@ def test_client_key_add_returns_issuer_and_secret_once(run: Runner, fake: Fake) 
     (provider,) = fake.oauth2.values()
     assert provider["client_id"] == data["client_id"]
     assert provider["client_type"] == "confidential"
+    # authentik 2026.11 refuses every flow a provider does not name.
+    assert provider["grant_types"] == ["authorization_code"]
     assert provider["client_secret"] == data["client_secret"]
     signing = fake.keypairs[provider["signing_key"]]
     assert signing["name"] == SELF_SIGNED  # asymmetric: OpsTend accepts no HS256
