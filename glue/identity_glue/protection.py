@@ -5,12 +5,13 @@
   without one: they set one up at their next sign-in, a passkey (WebAuthn: Face ID,
   Touch ID, Windows Hello, a security key) or an authenticator app (TOTP).
 - **A pause after three wrong passwords.** The third wrong password in a row ends the
-  attempt. authentik lowers the reputation of the name and of the address with every
-  failure; a deny stage between the name and the password stops a name or an address at
-  -3 or below with a message. authentik forgets reputation after
-  `AUTHENTIK_REPUTATION__EXPIRY` seconds (300 in the adapter), so the pause lasts five
-  minutes. authentik's own password lockout stays off: only an administrator could lift
-  it.
+  attempt. A deny stage between the name and the password stops a name or an address with
+  a message while authentik recorded three or more failed sign-ins (`login_failed`
+  events) for it in the last five minutes: the pause ends five minutes after the last of
+  them. authentik's reputation scores are not used: a good sign-in earns credit there, and
+  a score that has expired still takes new failures without counting them until
+  authentik's cleanup removes it. authentik's own password lockout stays off: only an
+  administrator could lift it.
 
 The flow is the default brand's authentication flow. Every object is looked up by its
 fixed name first, and only what differs is written, so a round changes nothing when all
@@ -25,11 +26,32 @@ from identity_glue.api import Api
 from identity_glue.errors import GlueError
 
 ATTEMPTS = 3
-LOCK_POLICY = "opstend-sign-in-pause"
+MINUTES = 5
+PAUSE_POLICY = "opstend-sign-in-pause-recent"
+# The reputation rule of 0.2.0, removed.
+EARLIER_POLICY = "opstend-sign-in-pause"
+PAUSE_EXPRESSION = f"""# Written by the OpsTend identity glue; changes are put back.
+# {ATTEMPTS} wrong passwords within {MINUTES} minutes, by this address or this name: wait.
+from datetime import timedelta
+
+from django.db.models import Q
+from django.utils.timezone import now
+
+from authentik.events.models import Event, EventAction
+
+who = Q(client_ip=str(ak_client_ip))
+name = getattr(request.user, "username", "")
+if name:
+    who |= Q(context__username=name)
+recent = Event.objects.filter(
+    who, action=EventAction.LOGIN_FAILED, created__gte=now() - timedelta(minutes={MINUTES})
+)
+return recent.count() >= {ATTEMPTS}
+"""
 DENY_STAGE = "opstend-sign-in-paused"
 MESSAGE = (
-    "Zu viele Fehlversuche. Bitte warte 5 Minuten. "
-    "/ Too many failed attempts. Please wait 5 minutes."
+    f"Zu viele Fehlversuche. Bitte warte {MINUTES} Minuten. "
+    f"/ Too many failed attempts. Please wait {MINUTES} minutes."
 )
 FIRST_FACTOR_MODEL = "authentik_stages_password.passwordstage"
 SECOND_FACTOR_MODEL = "authentik_stages_authenticator_validate.authenticatorvalidatestage"
@@ -100,10 +122,7 @@ def ensure(api: Api) -> str:
         changed.append("attempts")
 
     policy, made = _ensure_named(
-        api,
-        "/policies/reputation/",
-        LOCK_POLICY,
-        {"check_ip": True, "check_username": True, "threshold": -ATTEMPTS},
+        api, "/policies/expression/", PAUSE_POLICY, {"expression": PAUSE_EXPRESSION}
     )
     if made:
         changed.append("pause rule")
@@ -133,4 +152,12 @@ def ensure(api: Api) -> str:
             {"policy": policy, "target": target, "order": 0, "enabled": True, "negate": False},
         )
         changed.append("pause binding")
+
+    earlier = api.first("/policies/reputation/", name=EARLIER_POLICY)
+    if earlier is not None:
+        for rule in rules:
+            if rule.get("policy") == earlier["pk"]:
+                api.delete(f"/policies/bindings/{rule['pk']}/")
+        api.delete(f"/policies/reputation/{earlier['pk']}/")
+        changed.append("earlier pause rule removed")
     return "changed " + ", ".join(changed) if changed else "unchanged"

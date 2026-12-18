@@ -443,6 +443,50 @@
     "query": []
    }
   },
+  "/policies/expression/": {
+   "get": {
+    "body": null,
+    "query": [
+     "created",
+     "execution_logging",
+     "expression",
+     "last_updated",
+     "name",
+     "ordering",
+     "page",
+     "page_size",
+     "policy_uuid",
+     "search"
+    ]
+   },
+   "post": {
+    "body": {
+     "properties": {
+      "execution_logging": [],
+      "expression": [],
+      "name": []
+     },
+     "required": [
+      "expression",
+      "name"
+     ]
+    },
+    "query": []
+   }
+  },
+  "/policies/expression/{policy_uuid}/": {
+   "patch": {
+    "body": {
+     "properties": {
+      "execution_logging": [],
+      "expression": [],
+      "name": []
+     },
+     "required": []
+    },
+    "query": []
+   }
+  },
   "/policies/reputation/": {
    "get": {
     "body": null,
@@ -460,35 +504,11 @@
      "search",
      "threshold"
     ]
-   },
-   "post": {
-    "body": {
-     "properties": {
-      "check_ip": [],
-      "check_username": [],
-      "execution_logging": [],
-      "name": [],
-      "threshold": []
-     },
-     "required": [
-      "name"
-     ]
-    },
-    "query": []
    }
   },
   "/policies/reputation/{policy_uuid}/": {
-   "patch": {
-    "body": {
-     "properties": {
-      "check_ip": [],
-      "check_username": [],
-      "execution_logging": [],
-      "name": [],
-      "threshold": []
-     },
-     "required": []
-    },
+   "delete": {
+    "body": null,
     "query": []
    }
   },

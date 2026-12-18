@@ -117,6 +117,7 @@ class Fake:
     stages: dict[str, dict[str, Any]] = field(default_factory=dict)
     flow_bindings: dict[str, dict[str, Any]] = field(default_factory=dict)
     reputation: dict[str, dict[str, Any]] = field(default_factory=dict)
+    expression: dict[str, dict[str, Any]] = field(default_factory=dict)
     sync_status: dict[str, Any] = field(
         default_factory=lambda: {"is_running": False, "last_sync_status": None}
     )
@@ -567,7 +568,7 @@ class Fake:
         targets |= {x["policybindingmodel_ptr_id"] for x in self.flow_bindings.values()}
         if b["target"] not in targets:
             raise Refused(400, {"target": ["Invalid pk - object does not exist."]})
-        if b.get("policy") and b["policy"] not in self.reputation:
+        if b.get("policy") and b["policy"] not in {**self.reputation, **self.expression}:
             raise Refused(400, {"policy": ["Invalid pk - object does not exist."]})
         pk = str(uuid.uuid4())
         self.bindings[pk] = {"pk": pk, "enabled": True, **b}
@@ -710,6 +711,34 @@ class Fake:
         self, a: list[str], q: Any, b: dict[str, Any]
     ) -> tuple[int, Any]:
         policy = self.reputation.get(a[0])
+        if policy is None:
+            raise Refused(404, {"detail": "Not found."})
+        policy.update(b)
+        return 200, dict(policy)
+
+    def _delete_policies_reputation_policy_uuid(
+        self, a: list[str], q: Any, b: Any
+    ) -> tuple[int, Any]:
+        if self.reputation.pop(a[0], None) is None:
+            raise Refused(404, {"detail": "Not found."})
+        return 204, None
+
+    # /policies/expression
+    def _get_policies_expression(self, a: list[str], q: Any, b: Any) -> tuple[int, Any]:
+        items = self._filter(list(self.expression.values()), q, {"name": "name"})
+        return 200, self._page(items, q)
+
+    def _post_policies_expression(self, a: list[str], q: Any, b: dict[str, Any]) -> tuple[int, Any]:
+        if any(p["name"] == b["name"] for p in self.expression.values()):
+            raise Refused(400, {"name": ["policy with this name already exists."]})
+        pk = str(uuid.uuid4())
+        self.expression[pk] = {"pk": pk, **b}
+        return 201, dict(self.expression[pk])
+
+    def _patch_policies_expression_policy_uuid(
+        self, a: list[str], q: Any, b: dict[str, Any]
+    ) -> tuple[int, Any]:
+        policy = self.expression.get(a[0])
         if policy is None:
             raise Refused(404, {"detail": "Not found."})
         policy.update(b)
