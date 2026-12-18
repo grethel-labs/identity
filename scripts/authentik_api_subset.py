@@ -23,6 +23,7 @@ import yaml
 USED = [
     ("/admin/version/", "get"),
     ("/core/users/", "get"),
+    ("/propertymappings/provider/scope/", "post"),
     ("/core/users/", "post"),
     ("/core/users/{id}/", "delete"),
     ("/core/users/{id}/set_password/", "post"),

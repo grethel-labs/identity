@@ -525,6 +525,23 @@
      "scope_name",
      "search"
     ]
+   },
+   "post": {
+    "body": {
+     "properties": {
+      "description": [],
+      "expression": [],
+      "managed": [],
+      "name": [],
+      "scope_name": []
+     },
+     "required": [
+      "expression",
+      "name",
+      "scope_name"
+     ]
+    },
+    "query": []
    }
   },
   "/propertymappings/source/ldap/": {
