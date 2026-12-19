@@ -30,6 +30,11 @@ def test_client_key_add_returns_issuer_and_secret_once(run: Runner, fake: Fake) 
     assert signing["name"] == SELF_SIGNED  # asymmetric: OpsTend accepts no HS256
     scopes = {fake.scope_mappings[pk]["scope_name"] for pk in provider["property_mappings"]}
     assert scopes == {"openid", "email", "profile"}
+    (email,) = [
+        m for m in fake.scope_mappings.values() if m["scope_name"] == "email" and not m["managed"]
+    ]
+    assert "email_verified" in email["expression"]
+    assert "True" in email["expression"]
     (redirect,) = provider["redirect_uris"]
     assert redirect == {"matching_mode": "regex", "url": CALLBACK}
     app = fake.applications["opstend-client-opstend-0123abcd"]

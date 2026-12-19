@@ -48,12 +48,29 @@ def signing_key(api: Api) -> str:
     raise GlueError("authentik has no key pair to sign tokens with.")
 
 
+VERIFIED_NAME = "opstend email verified"
+# authentik's own email scope always says the address is not verified, and Vaultwarden (and other
+# apps) then refuse the sign-in. The addresses come from the Directory or an administrator, so the
+# claim is true.
+VERIFIED_EXPRESSION = 'return {"email": request.user.email, "email_verified": True}'
+
+
+def verified_email(api: Api) -> str:
+    found = api.first("/propertymappings/provider/scope/", name=VERIFIED_NAME)
+    if found is None:
+        found = api.post(
+            "/propertymappings/provider/scope/",
+            {"name": VERIFIED_NAME, "scope_name": "email", "expression": VERIFIED_EXPRESSION},
+        )
+    return str(found["pk"])
+
+
 def scope_mappings(api: Api) -> list[str]:
-    managed = [f"goauthentik.io/providers/oauth2/scope-{s}" for s in SCOPES]
+    managed = [f"goauthentik.io/providers/oauth2/scope-{s}" for s in SCOPES if s != "email"]
     found = [str(m["pk"]) for m in api.items("/propertymappings/provider/scope/", managed=managed)]
-    if len(found) != len(SCOPES):
-        raise GlueError("authentik lacks its scope mappings openid, email and profile.")
-    return found
+    if len(found) != len(SCOPES) - 1:
+        raise GlueError("authentik lacks its scope mappings openid and profile.")
+    return [*found, verified_email(api)]
 
 
 def client_key_add(ctx: Context, request: Request) -> Result:

@@ -783,8 +783,17 @@ class Fake:
         return 200, self._page(items, q)
 
     def _get_propertymappings_provider_scope(self, a: list[str], q: Any, b: Any) -> tuple[int, Any]:
-        items = self._filter(list(self.scope_mappings.values()), q, {"managed": "managed"})
+        items = self._filter(
+            list(self.scope_mappings.values()), q, {"managed": "managed", "name": "name"}
+        )
         return 200, self._page(items, q)
+
+    def _post_propertymappings_provider_scope(
+        self, a: list[str], q: Any, b: dict[str, Any]
+    ) -> tuple[int, Any]:
+        pk = str(uuid.uuid4())
+        self.scope_mappings[pk] = {"pk": pk, "managed": None, **b}
+        return 201, self.scope_mappings[pk]
 
     # /sources
     def _check_source(self, source: dict[str, Any]) -> None:
