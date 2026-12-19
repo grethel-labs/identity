@@ -116,6 +116,17 @@ settings:
     help: >-
       With https:// and without a path, for example https://auth.example.org. Publish
       the service under this name (port 9000) without sign-in in front.
+  - name: force_password_change
+    label: A start password must be changed at the first sign-in
+    type: boolean
+    default: true
+    env: IDENTITY_FORCE_PASSWORD_CHANGE
+    service: glue
+    help: >-
+      On (the default): whoever signs in with a password the Directory marks as expired,
+      such as the start password the Directory panel hands out, must choose a new one
+      first; nobody gets in with an expired password. Off: authentik lets an expired
+      password in, as it did before 0.3.0.
   - name: email
     label: E-mail address of the emergency account
     type: string

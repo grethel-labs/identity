@@ -68,6 +68,7 @@ STAGE_MODELS = {
     "totp": "authentik_stages_authenticator_totp.authenticatortotpstage",
     "static": "authentik_stages_authenticator_static.authenticatorstaticstage",
     "deny": "authentik_stages_deny.denystage",
+    "prompt": "authentik_stages_prompt.promptstage",
 }
 
 
@@ -118,6 +119,7 @@ class Fake:
     flow_bindings: dict[str, dict[str, Any]] = field(default_factory=dict)
     reputation: dict[str, dict[str, Any]] = field(default_factory=dict)
     expression: dict[str, dict[str, Any]] = field(default_factory=dict)
+    prompts: dict[str, dict[str, Any]] = field(default_factory=dict)
     sync_status: dict[str, Any] = field(
         default_factory=lambda: {"is_running": False, "last_sync_status": None}
     )
@@ -733,6 +735,7 @@ class Fake:
             raise Refused(400, {"name": ["policy with this name already exists."]})
         pk = str(uuid.uuid4())
         self.expression[pk] = {"pk": pk, **b}
+        self.expression[pk]["expression"] = str(b["expression"]).rstrip("\n")
         return 201, dict(self.expression[pk])
 
     def _patch_policies_expression_policy_uuid(
@@ -742,7 +745,81 @@ class Fake:
         if policy is None:
             raise Refused(404, {"detail": "Not found."})
         policy.update(b)
+        policy["expression"] = str(policy["expression"]).rstrip("\n")
         return 200, dict(policy)
+
+    # /flows/instances (write)
+    def _post_flows_instances(self, a: list[str], q: Any, b: dict[str, Any]) -> tuple[int, Any]:
+        if any(f["slug"] == b["slug"] for f in self.flows.values()):
+            raise Refused(400, {"slug": ["flow with this slug already exists."]})
+        pk = str(uuid.uuid4())
+        self.flows[pk] = {"pk": pk, **b}
+        return 201, dict(self.flows[pk])
+
+    def _patch_flows_instances_slug(
+        self, a: list[str], q: Any, b: dict[str, Any]
+    ) -> tuple[int, Any]:
+        flow = next((f for f in self.flows.values() if f["slug"] == a[0]), None)
+        if flow is None:
+            raise Refused(404, {"detail": "Not found."})
+        flow.update(b)
+        return 200, dict(flow)
+
+    # /stages/prompt
+    def _prompt_stage_view(self, stage: dict[str, Any]) -> dict[str, Any]:
+        view = self._stage_view(stage)
+        # authentik answers the lists in an order of its own.
+        for key in ("fields", "validation_policies"):
+            view[key] = sorted(view.get(key, []), reverse=True)
+        return view
+
+    def _get_stages_prompt_stages(self, a: list[str], q: Any, b: Any) -> tuple[int, Any]:
+        items = [self._prompt_stage_view(s) for s in self.stages.values() if s["kind"] == "prompt"]
+        return 200, self._page(self._filter(items, q, {"name": "name"}), q)
+
+    def _check_prompt_stage(self, b: dict[str, Any]) -> None:
+        if any(p not in self.prompts for p in b.get("fields", [])):
+            raise Refused(400, {"fields": ["Invalid pk - object does not exist."]})
+        if any(p not in self.expression for p in b.get("validation_policies", [])):
+            raise Refused(400, {"validation_policies": ["Invalid pk - object does not exist."]})
+
+    def _post_stages_prompt_stages(
+        self, a: list[str], q: Any, b: dict[str, Any]
+    ) -> tuple[int, Any]:
+        if any(s["name"] == b["name"] for s in self.stages.values()):
+            raise Refused(400, {"name": ["stage with this name already exists."]})
+        self._check_prompt_stage(b)
+        return 201, self._prompt_stage_view(
+            self.add_stage("prompt", **{"validation_policies": [], **b})
+        )
+
+    def _patch_stages_prompt_stages_stage_uuid(
+        self, a: list[str], q: Any, b: dict[str, Any]
+    ) -> tuple[int, Any]:
+        self._check_prompt_stage(b)
+        self._patch_stage("prompt", a[0], b)
+        return 200, self._prompt_stage_view(self.stages[a[0]])
+
+    def _get_stages_prompt_prompts(self, a: list[str], q: Any, b: Any) -> tuple[int, Any]:
+        return 200, self._page(self._filter(list(self.prompts.values()), q, {"name": "name"}), q)
+
+    def _post_stages_prompt_prompts(
+        self, a: list[str], q: Any, b: dict[str, Any]
+    ) -> tuple[int, Any]:
+        if any(p["name"] == b["name"] for p in self.prompts.values()):
+            raise Refused(400, {"name": ["prompt with this name already exists."]})
+        pk = str(uuid.uuid4())
+        self.prompts[pk] = {"pk": pk, "required": True, "order": 0, "initial_value": "", **b}
+        return 201, dict(self.prompts[pk])
+
+    def _patch_stages_prompt_prompts_prompt_uuid(
+        self, a: list[str], q: Any, b: dict[str, Any]
+    ) -> tuple[int, Any]:
+        prompt = self.prompts.get(a[0])
+        if prompt is None:
+            raise Refused(404, {"detail": "Not found."})
+        prompt.update(b)
+        return 200, dict(prompt)
 
     # /crypto
     def _get_crypto_certificatekeypairs(self, a: list[str], q: Any, b: Any) -> tuple[int, Any]:
