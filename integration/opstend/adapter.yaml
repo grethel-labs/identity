@@ -99,7 +99,7 @@ services:
 
 build:
   repository: https://github.com/grethel-labs/identity
-  commit: "98301eca4c0899002038f8c0f39723e23500ece5"
+  commit: "332135de20184496d2734467630b7cf9fd9f8f05"
   # The glue's Python packages, checked against the hashes in glue/requirements.txt.
   egress_hosts: [pypi.org, files.pythonhosted.org]
 
