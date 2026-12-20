@@ -15,6 +15,7 @@ dev = [
     "pyyaml>=6.0.2",
     "ruff>=0.8",
     "types-jsonschema>=4.23",
+    "types-ldap3>=2.9",
     "types-PyYAML>=6.0",
 ]
 
@@ -65,4 +66,8 @@ ignore_missing_imports = true
 testpaths = ["tests"]
 pythonpath = ["tests", "scripts"]
 addopts = "-q"
-filterwarnings = ["error"]
+filterwarnings = [
+    "error",
+    # ldap3 2.9.1 (the last release) still uses the old names of pyasn1's tables.
+    "ignore:(tagMap|typeMap) is deprecated:DeprecationWarning",
+]

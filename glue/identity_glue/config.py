@@ -31,6 +31,10 @@ class Config:
     directory: Directory | None
     directory_problem: str | None
     secrets: tuple[str, ...]
+    # An expired password (a start password) must be changed at the first sign-in.
+    force_password_change: bool = True
+    # Seconds between looks at the Directory for new or reset people (0: never look).
+    sync_watch_seconds: float = 15.0
 
     def redact(self, text: str) -> str:
         for secret in self.secrets:
@@ -73,7 +77,37 @@ def load(env: Mapping[str, str]) -> Config:
         directory=directory,
         directory_problem=problem,
         secrets=secrets_of(env),
+        force_password_change=switch(env, "IDENTITY_FORCE_PASSWORD_CHANGE", True),
+        sync_watch_seconds=seconds(env, "IDENTITY_SYNC_WATCH_SECONDS", 15.0),
     )
+
+
+TRUE = ("1", "true", "yes", "on")
+FALSE = ("0", "false", "no", "off")
+
+
+def switch(env: Mapping[str, str], name: str, default: bool) -> bool:
+    value = env.get(name, "").strip().lower()
+    if not value:
+        return default
+    if value in TRUE:
+        return True
+    if value in FALSE:
+        return False
+    raise GlueError(f"{name} is {value!r}; it is true or false.")
+
+
+def seconds(env: Mapping[str, str], name: str, default: float) -> float:
+    value = env.get(name, "").strip()
+    if not value:
+        return default
+    try:
+        number = float(value)
+    except ValueError:
+        raise GlueError(f"{name} is {value!r}; it is a number of seconds.") from None
+    if number < 0:
+        raise GlueError(f"{name} is {value!r}; it cannot be negative.")
+    return number
 
 
 def secrets_of(env: Mapping[str, str]) -> tuple[str, ...]:

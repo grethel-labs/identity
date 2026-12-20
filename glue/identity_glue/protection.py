@@ -47,7 +47,7 @@ recent = Event.objects.filter(
     who, action=EventAction.LOGIN_FAILED, created__gte=now() - timedelta(minutes={MINUTES})
 )
 return recent.count() >= {ATTEMPTS}
-"""
+""".rstrip("\n")  # authentik stores it without the last newline
 DENY_STAGE = "opstend-sign-in-paused"
 MESSAGE = (
     f"Zu viele Fehlversuche. Bitte warte {MINUTES} Minuten. "

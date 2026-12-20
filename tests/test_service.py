@@ -54,3 +54,19 @@ def test_a_directory_problem_does_not_stop_the_sign_in_rules(
     assert "not done, again in 60 s" in err
     assert "directory" in err
     assert fake.stage_named("default-authentication-password")["failed_attempts_before_cancel"] == 3
+
+
+def test_a_round_sets_the_first_password_rules(
+    fake: Fake, env: dict[str, str], capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert run(env, api=api_for(fake), rounds=1) == 0
+    assert "first password: changed" in capsys.readouterr().err
+    expired = next(p for p in fake.expression.values() if p["name"] == "opstend-password-expired")
+    assert "FORCE = True" in expired["expression"]
+
+
+def test_the_forced_change_can_be_switched_off(fake: Fake, env: dict[str, str]) -> None:
+    env["IDENTITY_FORCE_PASSWORD_CHANGE"] = "false"
+    assert run(env, api=api_for(fake), rounds=1) == 0
+    expired = next(p for p in fake.expression.values() if p["name"] == "opstend-password-expired")
+    assert "FORCE = False" in expired["expression"]

@@ -361,6 +361,49 @@
      "search",
      "slug"
     ]
+   },
+   "post": {
+    "body": {
+     "properties": {
+      "authentication": [],
+      "background": [],
+      "compatibility_mode": [],
+      "denied_action": [],
+      "designation": [],
+      "layout": [],
+      "name": [],
+      "policy_engine_mode": [],
+      "slug": [],
+      "title": []
+     },
+     "required": [
+      "designation",
+      "name",
+      "slug",
+      "title"
+     ]
+    },
+    "query": []
+   }
+  },
+  "/flows/instances/{slug}/": {
+   "patch": {
+    "body": {
+     "properties": {
+      "authentication": [],
+      "background": [],
+      "compatibility_mode": [],
+      "denied_action": [],
+      "designation": [],
+      "layout": [],
+      "name": [],
+      "policy_engine_mode": [],
+      "slug": [],
+      "title": []
+     },
+     "required": []
+    },
+    "query": []
    }
   },
   "/outposts/instances/": {
@@ -1007,6 +1050,109 @@
       "last_attempt_warning_message": [],
       "lockout_message": [],
       "name": []
+     },
+     "required": []
+    },
+    "query": []
+   }
+  },
+  "/stages/prompt/prompts/": {
+   "get": {
+    "body": null,
+    "query": [
+     "field_key",
+     "label",
+     "name",
+     "ordering",
+     "page",
+     "page_size",
+     "placeholder",
+     "search",
+     "type"
+    ]
+   },
+   "post": {
+    "body": {
+     "properties": {
+      "field_key": [],
+      "initial_value": [],
+      "initial_value_expression": [],
+      "label": [],
+      "name": [],
+      "order": [],
+      "placeholder": [],
+      "placeholder_expression": [],
+      "required": [],
+      "sub_text": [],
+      "type": []
+     },
+     "required": [
+      "field_key",
+      "label",
+      "name",
+      "type"
+     ]
+    },
+    "query": []
+   }
+  },
+  "/stages/prompt/prompts/{prompt_uuid}/": {
+   "patch": {
+    "body": {
+     "properties": {
+      "field_key": [],
+      "initial_value": [],
+      "initial_value_expression": [],
+      "label": [],
+      "name": [],
+      "order": [],
+      "placeholder": [],
+      "placeholder_expression": [],
+      "required": [],
+      "sub_text": [],
+      "type": []
+     },
+     "required": []
+    },
+    "query": []
+   }
+  },
+  "/stages/prompt/stages/": {
+   "get": {
+    "body": null,
+    "query": [
+     "fields",
+     "name",
+     "ordering",
+     "page",
+     "page_size",
+     "search",
+     "stage_uuid",
+     "validation_policies"
+    ]
+   },
+   "post": {
+    "body": {
+     "properties": {
+      "fields": [],
+      "name": [],
+      "validation_policies": []
+     },
+     "required": [
+      "fields",
+      "name"
+     ]
+    },
+    "query": []
+   }
+  },
+  "/stages/prompt/stages/{stage_uuid}/": {
+   "patch": {
+    "body": {
+     "properties": {
+      "fields": [],
+      "name": [],
+      "validation_policies": []
      },
      "required": []
     },

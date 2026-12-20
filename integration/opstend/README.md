@@ -62,9 +62,49 @@ minute after a failure) it keeps an LDAP source `opstend-directory` in authentik
   the Directory at sign-in. Nothing is deleted in authentik when it is gone from the
   Directory.
 
+Every 15 seconds (`IDENTITY_SYNC_WATCH_SECONDS`, 0 switches it off) the glue also looks
+at the Directory with the same read account: one search for `uid` and
+`krbLastPwdChange` of every person, page by page (over LDAPS, or StartTLS before the bind
+for `ldap://`). When the answer differs from the last one (someone
+was added, or got a new password), it saves the source, which starts authentik's sync at
+once; nobody waits for the sync of the schedule. Only a digest of the answer is kept.
+
 Without the slot, or when it is emptied, the source is switched off and authentik keeps
 its own accounts. `source-status` says whether authentik reaches the Directory and, for a
 refused bind, a refused read or a certificate of another authority, what that means.
+
+## First password and setup link
+
+FreeIPA marks a password that an administrator set as expired and still lets the person
+bind with it. The glue puts a step into authentik's authentication flow, between the
+password and the second factor, so that such a password never gives access without a
+change (setting `force_password_change`, on by default):
+
+- **Start password.** For everyone from the Directory whose `krbPasswordExpiration` has
+  passed (a Directory that cannot be read counts as expired; people outside the
+  Directory are not asked), the step *Choose a new password* asks for the current
+  password and twice the new one. The change is the person's own: authentik binds as the
+  person over the source's connection (LDAPS, or StartTLS before the bind for
+  `ldap://`) and sends the password modify operation with
+  the old password. FreeIPA applies its password policy (its reason is shown) and does not
+  mark the new password as expired. Then the second factor follows.
+- **Setup link.** `https://<sign-in address>/if/flow/opstend-set-password/?uid=<name>&code=<start password>`
+  opens a flow without sign-in that only asks for the new password; the link carries the
+  name and the start password. It makes the same change, so it is used up with it, and
+  a new start password (a reset in the Directory panel) ends the old link. It changes
+  only a password the Directory marks as expired: a current password alone (without the
+  second factor) is refused like a wrong one. The person then signs in as usual, with the
+  second factor.
+- **How long.** When the Directory panel hands out a start password it writes the deadline
+  into the person's entry (`userClass`: `opstend-until=<UTC>;issued=<UTC>`). After the
+  deadline the start password and the link are refused with a message; the marker counts
+  only while the password is still the one that was handed out.
+- **Wrong passwords** at this step count as failed sign-ins (`login_failed` events), so
+  three of them within five minutes pause the name and the address like at the password.
+- Passwords exist only in the request of the step. They are never put into an event, a
+  log line or a message. The link carries the start password in its address (the query
+  of the request): it is valid once and for a limited time, but a web server in front
+  may log the address.
 
 ## Actions
 

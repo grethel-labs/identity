@@ -17,7 +17,7 @@ import time
 from collections.abc import Callable, Mapping
 from types import FrameType
 
-from identity_glue import directory, protection
+from identity_glue import directory, first_password, protection, watch
 from identity_glue.api import Api
 from identity_glue.config import Config, load, secrets_of
 from identity_glue.errors import GlueError
@@ -38,6 +38,10 @@ def one_round(config: Config, api: Api, first: bool) -> None:
     parts: list[tuple[str, Callable[[], str]]] = [
         ("sign-in rules", lambda: protection.ensure(api)),
         ("directory", lambda: directory.ensure_source(api, config, first=first)),
+        (
+            "first password",
+            lambda: first_password.ensure(api, force=config.force_password_change),
+        ),
     ]
     failed: list[str] = []
     for name, part in parts:
@@ -67,8 +71,11 @@ def run(
             text = text.replace(secret, "[secret]")
         return text
 
+    watching = threading.Event()  # the look at the Directory ends with the glue
+
     def stopped(signum: int, frame: FrameType | None) -> None:
         stop.set()
+        watching.set()
 
     if threading.current_thread() is threading.main_thread():
         signal.signal(signal.SIGTERM, stopped)
@@ -78,7 +85,16 @@ def run(
     except GlueError as exc:
         log(redact(str(exc)))
         return 1
-    client = (api or (lambda c: Api(c.url, c.token)))(config)
+    make = api or (lambda c: Api(c.url, c.token))
+    client = make(config)
+    watcher_api = make(config)
+    watcher = threading.Thread(
+        target=watch.watch,
+        args=(config, watcher_api, watching, lambda line: log(redact(line))),
+        name="directory-watch",
+        daemon=True,
+    )
+    watcher.start()
     done = 0
     first = True
     log("identity-glue started")
@@ -99,6 +115,9 @@ def run(
                 break
             pause(wait)
     finally:
+        watching.set()
+        watcher.join(timeout=5)
         client.close()
+        watcher_api.close()
     log("identity-glue stopped")
     return 0

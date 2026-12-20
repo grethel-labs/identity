@@ -39,6 +39,10 @@ authentik 2026.11.0; they have not run on a fleet yet. No release is published.
   glue makes an LDAP source of FreeIPA (LDAPS, the Directory's own authority, a read-only
   bind account) and keeps it as set; authentik syncs people and groups from it. Passwords
   stay in FreeIPA: authentik checks them there at sign-in.
+- **A start password that must be changed.** FreeIPA marks a password set by an
+  administrator as expired; whoever signs in with one chooses a new password first (the
+  person's own change, checked by FreeIPA's policy), then sets up the second factor. A
+  setup link does the same without typing the start password.
 - **A second factor for everyone.** Whoever signs in without one sets one up first: a
   passkey (Face ID, Touch ID, Windows Hello, a security key) or an authenticator app.
 - **A pause after three wrong passwords.** The third wrong password in a row ends the

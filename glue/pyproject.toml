@@ -5,7 +5,7 @@ description = "Configures authentik through its API for OpsTend: sign-in for pub
 readme = "README.md"
 license = "Apache-2.0"
 requires-python = ">=3.13"
-dependencies = ["httpx>=0.28"]
+dependencies = ["httpx>=0.28", "ldap3>=2.9.1"]
 
 [project.scripts]
 identity-glue = "identity_glue.cli:main"
