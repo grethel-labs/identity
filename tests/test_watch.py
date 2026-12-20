@@ -8,6 +8,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
+import ldap3
 import pytest
 from ldap3.core.exceptions import LDAPException
 
@@ -131,6 +132,7 @@ def test_the_snapshot_changes_with_a_person_and_with_a_new_password(
             def __init__(self, *args: Any, **kwargs: Any) -> None:
                 self.entries = entries
                 self.base = ""
+                self.result: dict[str, Any] = {}
 
             def __enter__(self) -> Connection:
                 return self
@@ -184,3 +186,57 @@ def test_the_settings_are_read_and_wrong_ones_are_said(env: dict[str, str]) -> N
         load({**env, "IDENTITY_SYNC_WATCH_SECONDS": "soon"})
     with pytest.raises(GlueError, match="cannot be negative"):
         load({**env, "IDENTITY_SYNC_WATCH_SECONDS": "-1"})
+
+
+def test_over_ldap_the_read_account_binds_only_after_start_tls(
+    directory_env: dict[str, str],
+) -> None:
+    config = load({**directory_env, "OPSTEND_DIRECTORY_URL": "ldap://192.0.2.10:389"})
+    seen: dict[str, Any] = {}
+
+    class Refusing:
+        def __init__(self, server: Any, **kwargs: Any) -> None:
+            seen.update(kwargs)
+            raise LDAPException("no")
+
+    with pytest.raises(GlueError):
+        watch.snapshot(config, connect=Refusing)
+    # the bind password never goes over the wire unencrypted
+    assert seen["auto_bind"] == ldap3.AUTO_BIND_TLS_BEFORE_BIND
+
+
+def test_every_page_of_people_counts(directory_env: dict[str, str]) -> None:
+    config = load(directory_env)
+    pages = {None: (["anna"], b"next"), b"next": (["ben"], b"")}
+
+    def connection(last: str) -> Callable[..., Any]:
+        class Connection:
+            def __init__(self, *args: Any, **kwargs: Any) -> None:
+                self.entries: list[Any] = []
+                self.result: dict[str, Any] = {}
+
+            def __enter__(self) -> Connection:
+                return self
+
+            def __exit__(self, *exc: object) -> None:
+                return None
+
+            def search(self, base: str, *args: Any, **kwargs: Any) -> bool:
+                people, cookie = pages[kwargs.get("paged_cookie")]
+                self.entries = [
+                    SimpleNamespace(
+                        uid=SimpleNamespace(value=u),
+                        krbLastPwdChange=SimpleNamespace(value=last if u == "ben" else "1"),
+                    )
+                    for u in people
+                ]
+                control = {"value": {"cookie": cookie}}
+                self.result = {"controls": {"1.2.840.113556.1.4.319": control}}
+                return True
+
+        return Connection
+
+    # a change on the second page is seen
+    assert watch.snapshot(config, connect=connection("1")) != watch.snapshot(
+        config, connect=connection("2")
+    )

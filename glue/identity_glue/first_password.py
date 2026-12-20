@@ -15,7 +15,9 @@ and gives people the way Red Hat IdM has:
 - **Setup link.** The flow `opstend-set-password` is open without sign-in. Its link
   carries the person and the start password (`?uid=...&code=...`); the person only
   chooses a new password. It is the same change as above, so a link is used up when the
-  password is changed, and a new link or start password (a reset) ends the old one.
+  password is changed, and a new link or start password (a reset) ends the old one. Only
+  a password the Directory marks as expired is changed: without the second factor, a
+  current password alone is not enough.
 - **How long.** When the Directory panel hands out a start password it writes the
   deadline into the person's FreeIPA entry (`userClass`:
   `opstend-until=<UTC time>;issued=<UTC time>`). The deadline counts only while the
@@ -160,7 +162,7 @@ try:
     admin.search(
         "cn=users,cn=accounts," + source.base_dn,
         "(uid=" + escape_filter_chars(name) + ")",
-        attributes=["userClass", "krbLastPwdChange"],
+        attributes=["userClass", "krbLastPwdChange", "krbPasswordExpiration"],
     )
     found = admin.entries
 except Exception:
@@ -168,6 +170,12 @@ except Exception:
 if len(found) != 1:
     return refuse(WRONG)
 entry = found[0]
+# Only a password the Directory marks as expired (a start password) is changed here: the
+# link needs no second factor, so a current password alone must not be enough. Said like a
+# wrong password, so that the answer tells nothing about the person.
+expires = entry.krbPasswordExpiration.value
+if expires is None or expires > now():
+    return refuse(WRONG)
 
 until = issued = None
 for value in entry.userClass.values:
@@ -185,7 +193,14 @@ if until is not None and changed is not None and changed <= issued + timedelta(s
 
 connection = ldap3.Connection(source.server(), user=entry.entry_dn, password=old)
 try:
-    if not connection.bind():
+    try:
+        if source.start_tls:  # an ldap:// source: the password goes only over TLS
+            connection.open(read_server_info=False)
+            connection.start_tls(read_server_info=False)
+        bound = connection.bind()
+    except Exception:
+        return refuse(UNAVAILABLE, failed=False)
+    if not bound:
         return refuse(WRONG)
     if not connection.extend.standard.modify_password(entry.entry_dn, old, new):
         reason = str(connection.result.get("message") or connection.result.get("description"))

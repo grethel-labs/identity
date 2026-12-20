@@ -27,6 +27,8 @@ from identity_glue.errors import GlueError
 BASE = "cn=users,cn=accounts"
 ATTRIBUTES = ("uid", "krbLastPwdChange")
 TIMEOUT = 10
+PAGE = 1000
+PAGED = "1.2.840.113556.1.4.319"  # the simple paged results control
 
 
 def snapshot(config: Config, *, connect: Callable[..., Any] | None = None) -> str:
@@ -37,24 +39,37 @@ def snapshot(config: Config, *, connect: Callable[..., Any] | None = None) -> st
     tls = ldap3.Tls(validate=ssl.CERT_REQUIRED, ca_certs_file=given.ca_file)
     server = ldap3.Server(given.url, tls=tls, connect_timeout=TIMEOUT)
     make = connect or ldap3.Connection
+    # ldap:// (like authentik's source, with StartTLS): the bind only after TLS is up.
+    starts = given.url.startswith("ldap://")
+    bind = ldap3.AUTO_BIND_TLS_BEFORE_BIND if starts else ldap3.AUTO_BIND_NO_TLS
+    lines: list[str] = []
     try:
         with make(
             server,
             user=given.bind_dn,
             password=given.token,
-            auto_bind=True,
+            auto_bind=bind,
             receive_timeout=TIMEOUT,
         ) as connection:
-            connection.search(
-                f"{BASE},{given.base_dn}",
-                "(objectClass=inetOrgPerson)",
-                attributes=list(ATTRIBUTES),
-                paged_size=1000,
-            )
-            lines = sorted(f"{e.uid.value}|{e.krbLastPwdChange.value}" for e in connection.entries)
+            cookie: bytes | None = None
+            while True:  # every page, so that nobody past the first thousand is missed
+                connection.search(
+                    f"{BASE},{given.base_dn}",
+                    "(objectClass=inetOrgPerson)",
+                    attributes=list(ATTRIBUTES),
+                    paged_size=PAGE,
+                    paged_cookie=cookie,
+                )
+                lines.extend(
+                    f"{e.uid.value}|{e.krbLastPwdChange.value}" for e in connection.entries
+                )
+                controls = (connection.result or {}).get("controls") or {}
+                cookie = controls.get(PAGED, {}).get("value", {}).get("cookie")
+                if not cookie:
+                    break
     except LDAPException as exc:
         raise GlueError(f"The Directory cannot be read: {type(exc).__name__}.") from None
-    return hashlib.sha256("\n".join(lines).encode()).hexdigest()
+    return hashlib.sha256("\n".join(sorted(lines)).encode()).hexdigest()
 
 
 def watch(
