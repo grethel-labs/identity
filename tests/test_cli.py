@@ -43,16 +43,6 @@ EXTRA: dict[str, dict[str, str]] = {
         "OPSTEND_DIRECTORY_BASE_DN": "dc=example,dc=org",
     }
 }
-# What an action needs beyond the usual environment.
-EXTRA: dict[str, dict[str, str]] = {
-    "source-sync": {
-        "OPSTEND_DIRECTORY_URL": "ldaps://192.0.2.10:636",
-        "OPSTEND_DIRECTORY_CA_FILE": str(Path(__file__).parent / "data/ca1.pem"),
-        "OPSTEND_DIRECTORY_TOKEN": BIND_PASSWORD,
-        "OPSTEND_DIRECTORY_BIND_DN": "uid=x,cn=sysaccounts,cn=etc,dc=example,dc=org",
-        "OPSTEND_DIRECTORY_BASE_DN": "dc=example,dc=org",
-    }
-}
 # Actions that change something: their preview must change nothing.
 CHANGING = {
     "source-sync",
