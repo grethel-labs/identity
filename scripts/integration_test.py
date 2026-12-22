@@ -370,18 +370,20 @@ def directory_check(glue_image: str, env: dict[str, str], folder: Path) -> None:
         done = sh(
             "docker",
             "exec",
+            "--env",
+            "LDAPTLS_CACERT=/certs/ca.pem",
             PREFIX + "ldap",
             "ldapsearch",
             "-x",
             "-H",
-            "ldapi:///",
+            "ldaps://ldap:636",
             "-b",
             "",
             "-s",
             "base",
             check=False,
         )
-        return done.returncode != 255
+        return done.returncode == 0
 
     wait("the test Directory answers", ready, 60)
     time.sleep(2)
