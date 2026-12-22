@@ -328,7 +328,16 @@ def directory_check(glue_image: str, env: dict[str, str], folder: Path) -> None:
     """A person added to the Directory is known after `source-sync`, against a real
     authentik and a real LDAP server (with FreeIPA's layout)."""
     ca = certificates(folder)
-    sh("docker", "build", "--tag", LDAP_IMAGE, str(ROOT / "tests/data/ldap"))
+    context = ROOT / "tests/data/ldap"
+    sh(
+        "docker",
+        "build",
+        "--tag",
+        LDAP_IMAGE,
+        "--file",
+        str(context / "Containerfile"),
+        str(context),
+    )
     sh(
         "docker",
         "run",
