@@ -33,6 +33,10 @@ class Config:
     secrets: tuple[str, ...]
     # An expired password (a start password) must be changed at the first sign-in.
     force_password_change: bool = True
+    # Count wrong passwords by name too (someone else's tries can then stop a new address).
+    pause_by_name: bool = False
+    # An administrator without a second factor is not let in by password alone.
+    admin_needs_factor: bool = True
     # Seconds between looks at the Directory for new or reset people (0: never look).
     sync_watch_seconds: float = 15.0
 
@@ -78,6 +82,8 @@ def load(env: Mapping[str, str]) -> Config:
         directory_problem=problem,
         secrets=secrets_of(env),
         force_password_change=switch(env, "IDENTITY_FORCE_PASSWORD_CHANGE", True),
+        pause_by_name=switch(env, "IDENTITY_PAUSE_BY_NAME", False),
+        admin_needs_factor=switch(env, "IDENTITY_ADMIN_NEEDS_FACTOR", True),
         sync_watch_seconds=seconds(env, "IDENTITY_SYNC_WATCH_SECONDS", 15.0),
     )
 

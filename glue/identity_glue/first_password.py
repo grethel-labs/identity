@@ -23,9 +23,9 @@ and gives people the way Red Hat IdM has:
   `opstend-until=<UTC time>;issued=<UTC time>`). The deadline counts only while the
   password is still the one that was handed out (`krbLastPwdChange` is not later than
   `issued`); after that the marker means nothing.
-- **Wrong passwords** count as failed sign-ins (`login_failed` events by name and
-  address) like those of the password stage, and the pause of `protection` then applies:
-  three of them within five minutes and the person or address waits.
+- **Wrong passwords** count as failed sign-ins (`login_failed` events) like those of the
+  password stage, and the pause of `protection` then applies: three of them within five
+  minutes and the address waits (and the name, when that setting is on).
 
 Passwords are only in the request of the prompt; neither the expressions nor the glue
 write one into an event, a log or a message.
@@ -87,15 +87,12 @@ APPLY_EXPRESSION = """# Written by the OpsTend identity glue; changes are put ba
 from datetime import datetime, timedelta, timezone
 
 import ldap3
-from django.db.models import Q
 from django.utils.timezone import now
 from ldap3.utils.conv import escape_filter_chars
 
 from authentik.events.models import Event, EventAction
 from authentik.sources.ldap.models import LDAPSource
 
-ATTEMPTS = __ATTEMPTS__
-MINUTES = __MINUTES__
 MARK = "__MARK__"
 TOLERANCE = __TOLERANCE__
 PAUSED = (
@@ -143,13 +140,9 @@ def refuse(message, failed=True):
     return False
 
 
-who = Q(client_ip=str(ak_client_ip))
-if name:
-    who |= Q(context__username=name)
-recent = Event.objects.filter(
-    who, action=EventAction.LOGIN_FAILED, created__gte=now() - timedelta(minutes=MINUTES)
-)
-if recent.count() >= ATTEMPTS:
+__PAUSED_FUNCTION__
+
+if paused(str(ak_client_ip), name):
     return refuse(PAUSED, failed=False)
 if not name or not old or not new:
     return refuse(WRONG)
@@ -256,9 +249,11 @@ def expired_expression(force: bool) -> str:
     return text.replace("__SOURCE__", directory.SLUG).rstrip("\n")
 
 
-def apply_expression() -> str:
+def apply_expression(*, by_name: bool = False) -> str:
     return (
-        APPLY_EXPRESSION.replace("__ATTEMPTS__", str(protection.ATTEMPTS))
+        APPLY_EXPRESSION.replace(
+            "__PAUSED_FUNCTION__", protection.paused_function(by_name=by_name).rstrip("\n")
+        )
         .replace("__MINUTES__", str(protection.MINUTES))
         .replace("__MARK__", MARK)
         .replace("__TOLERANCE__", str(TOLERANCE_SECONDS))
@@ -356,7 +351,7 @@ def _bind_policy(api: Api, target: str, policy: str) -> bool:
     return True
 
 
-def ensure(api: Api, *, force: bool) -> str:
+def ensure(api: Api, *, force: bool, by_name: bool = False) -> str:
     """Put the first-password rules in place; what happened, in a few words."""
     flow = protection._flow(api)
     bindings = api.all("/flows/bindings/", target=flow)
@@ -369,7 +364,10 @@ def ensure(api: Api, *, force: bool) -> str:
         api, "/policies/expression/", EXPIRED_POLICY, {"expression": expired_expression(force)}
     )
     apply, made_apply = _ensure_named(
-        api, "/policies/expression/", APPLY_POLICY, {"expression": apply_expression()}
+        api,
+        "/policies/expression/",
+        APPLY_POLICY,
+        {"expression": apply_expression(by_name=by_name)},
     )
     if made or made_apply:
         changed.append("rules")

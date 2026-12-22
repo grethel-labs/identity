@@ -99,7 +99,7 @@ services:
 
 build:
   repository: https://github.com/grethel-labs/identity
-  commit: "5897d7202c101b4abd9883ae643b73f74795fec6"
+  commit: "3368de90bdb0cd595588949d3180aa62c8853482"
   # The glue's Python packages, checked against the hashes in glue/requirements.txt.
   egress_hosts: [pypi.org, files.pythonhosted.org]
 
@@ -127,6 +127,26 @@ settings:
       such as the start password the Directory panel hands out, must choose a new one
       first; nobody gets in with an expired password. Off: authentik lets an expired
       password in, as it did before 0.3.0.
+  - name: admin_needs_factor
+    label: An administrator needs a second factor before the password lets them in
+    type: boolean
+    default: true
+    env: IDENTITY_ADMIN_NEEDS_FACTOR
+    service: glue
+    help: >-
+      On (the default): an administrator without a passkey or authenticator app, such as
+      akadmin at first, is refused at the sign-in; the action "Set up the second factor of
+      the emergency account" opens a window. Off: whoever knows the password sets one up.
+  - name: pause_by_name
+    label: Also pause a user name after wrong passwords
+    type: boolean
+    default: false
+    env: IDENTITY_PAUSE_BY_NAME
+    service: glue
+    help: >-
+      Off (the default): only the address with three wrong passwords waits, so nobody can
+      lock anybody else out. On: the name waits too, except at addresses the person signed
+      in from before; a stranger who knows a name can then stop its sign-in elsewhere.
   - name: email
     label: E-mail address of the emergency account
     type: string
@@ -356,6 +376,15 @@ actions:
       required: [username]
       properties:
         username: {type: string, title: User name, minLength: 1, maxLength: 150}
+  - id: emergency-enrol
+    label: Set up the second factor of the emergency account
+    help: >-
+      Opens 15 minutes in which akadmin can sign in with its password alone and set up a
+      passkey or authenticator app. Without one it is refused at the sign-in.
+    service: glue
+    command: [identity-glue, emergency-enrol]
+    role: admin
+    preview: true
   - id: admin-password
     label: Show the password of the emergency account
     help: >-
@@ -419,6 +448,7 @@ panel:
           actions:
             - {action: guest-add, label: Add a guest}
             - {action: admin-password, label: Show the password of the emergency account}
+            - {action: emergency-enrol, label: Set up its second factor}
     - id: groups
       title: Groups
       sections:
@@ -481,6 +511,7 @@ panel:
       Groups from the Directory: Gruppen aus dem Verzeichnis
       Last sync: Letzter Abgleich
       Problem: Problem
+      Set up its second factor: "Zweiten Faktor dafür einrichten"
       OpenID Connect clients: "OpenID-Connect-Clients"
       Make a client: "Client anlegen"
       Remove a client: "Client entfernen"
@@ -518,6 +549,7 @@ panel:
       Groups from the Directory: Groupes de l'annuaire
       Last sync: Dernière synchronisation
       Problem: Problème
+      Set up its second factor: "Configurer son second facteur"
       OpenID Connect clients: "Clients OpenID Connect"
       Make a client: "Créer un client"
       Remove a client: "Supprimer un client"
@@ -555,6 +587,7 @@ panel:
       Groups from the Directory: Grupos del directorio
       Last sync: Última sincronización
       Problem: Problema
+      Set up its second factor: "Configurar su segundo factor"
       OpenID Connect clients: "Clientes OpenID Connect"
       Make a client: "Crear un cliente"
       Remove a client: "Quitar un cliente"
@@ -592,6 +625,7 @@ panel:
       Groups from the Directory: Gruppi dalla directory
       Last sync: Ultima sincronizzazione
       Problem: Problema
+      Set up its second factor: "Configura il suo secondo fattore"
       OpenID Connect clients: "Client OpenID Connect"
       Make a client: "Crea un client"
       Remove a client: "Rimuovi un client"

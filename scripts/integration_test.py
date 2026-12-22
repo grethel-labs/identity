@@ -25,7 +25,9 @@ import sys
 import tempfile
 import time
 import urllib.parse
+import urllib.request
 from http.client import HTTPConnection, HTTPException
+from http.cookiejar import CookieJar
 from pathlib import Path
 from typing import Any
 
@@ -421,6 +423,67 @@ def directory_check(glue_image: str, env: dict[str, str], folder: Path) -> None:
     assert emil == {"known": True, "second_factor": False, "setup_pending": False}, emil
 
 
+def sign_in(address: str, name: str, password: str) -> tuple[str, str]:
+    """authentik's sign-in flow as a browser at `address` drives it (the request comes
+    from the machine's docker bridge, whose X-Forwarded-For authentik believes). The step
+    reached and its message."""
+    jar = CookieJar()
+    opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
+    url = f"{API}/api/v3/flows/executor/default-authentication-flow/?query="
+
+    def call(body: dict[str, str] | None = None) -> dict[str, Any]:
+        headers = {
+            "Accept": "application/json",
+            "Content-Type": "application/json",
+            "X-Forwarded-For": address,
+        }
+        for cookie in jar:
+            if cookie.name == "authentik_csrf" and cookie.value:
+                headers["X-authentik-CSRF"] = cookie.value
+        data = json.dumps(body).encode() if body is not None else None
+        request = urllib.request.Request(url, data, headers)
+        with opener.open(request, timeout=30) as response:
+            answer: dict[str, Any] = json.load(response)
+        return answer
+
+    step = call()
+    for _ in range(4):
+        kind = str(step.get("component"))
+        if kind == "ak-stage-identification":
+            step = call({"component": kind, "uid_field": name})
+        elif kind == "ak-stage-password":
+            step = call({"component": kind, "password": password})
+            if step.get("component") == kind:
+                return "refused", json.dumps(step.get("response_errors"))[:200]
+        else:
+            return kind, str(step.get("error_message") or "")
+    return str(step.get("component")), ""
+
+
+def sign_in_checks(glue: Glue, admin_password: str) -> None:
+    """A stranger cannot lock anybody out; an administrator without a second factor is not
+    let in by password alone (identity#14, identity#15)."""
+    stranger, home, other = "203.0.113.5", "198.51.100.7", "198.51.100.8"
+    carol = glue.ok("guest-add", given={"username": "carol", "name": "Carol"})["password"]
+    for _ in range(20):
+        sign_in(stranger, "carol", "not-the-password")
+    step = sign_in(stranger, "carol", carol)
+    assert step[0] == "ak-stage-access-denied", step
+    assert "Fehlversuche" in step[1], step
+    step = sign_in(home, "carol", carol)
+    assert step[0] == "ak-stage-authenticator-validate", step
+    print("ok: 20 wrong passwords from one address pause that address only")
+    step = sign_in(other, "akadmin", admin_password)
+    assert step[0] == "ak-stage-access-denied", step
+    assert "second factor" in step[1], step
+    opened = glue.ok("emergency-enrol")
+    assert opened["username"] == "akadmin", opened
+    step = sign_in(other, "akadmin", admin_password)
+    assert step[0] == "ak-stage-authenticator-validate", step
+    print("ok: akadmin is refused without a second factor until OpsTend opens the window")
+    glue.ok("guest-remove", given={"username": "carol"})
+
+
 def start(glue_image: str) -> tuple[dict[str, str], dict[str, dict[str, str]]]:
     sh("docker", "network", "create", NET)
     chosen = values()
@@ -558,6 +621,8 @@ def check(glue_image: str) -> None:
     assert code == 0, out
     assert "effect" in out, out
     assert "guest2" not in {p["username"] for p in glue.ok("people")}
+
+    sign_in_checks(glue, chosen["bootstrap_password"])
 
     with tempfile.TemporaryDirectory() as folder:
         directory_check(glue_image, glue_env(given), Path(folder))

@@ -46,17 +46,19 @@ def test_the_third_wrong_password_ends_the_attempt(fake: Fake, api: Api) -> None
     assert password["failed_attempts_before_lockout"] == 0
 
 
-def test_after_three_failures_a_name_or_address_waits(fake: Fake, api: Api) -> None:
+def policy(fake: Fake, name: str) -> dict[str, str]:
+    return next(p for p in fake.expression.values() if p["name"] == name)
+
+
+def test_after_three_failures_an_address_waits(fake: Fake, api: Api) -> None:
     protection.ensure(api)
-    # authentik's own login_failed events of the last five minutes, by address or by name:
-    # no credit from good sign-ins, nothing that stays behind once it has expired.
-    (policy,) = fake.expression.values()
-    assert policy["name"] == protection.PAUSE_POLICY
-    assert "EventAction.LOGIN_FAILED" in policy["expression"]
-    assert "Q(client_ip=str(ak_client_ip))" in policy["expression"]
-    assert "Q(context__username=name)" in policy["expression"]
-    assert "timedelta(minutes=5)" in policy["expression"]
-    assert ">= 3" in policy["expression"]
+    # authentik's own login_failed events of the last five minutes: no credit from good
+    # sign-ins, nothing that stays behind once it has expired. What the expression does is
+    # run in test_pause_expression.py.
+    pause = policy(fake, protection.PAUSE_POLICY)
+    assert "EventAction.LOGIN_FAILED" in pause["expression"]
+    assert "timedelta(minutes=5)" in pause["expression"]
+    assert ">= 3" in pause["expression"]
     assert fake.reputation == {}
     deny = fake.stage_named(protection.DENY_STAGE)
     assert "5" in deny["deny_message"]
@@ -74,8 +76,19 @@ def test_after_three_failures_a_name_or_address_waits(fake: Fake, api: Api) -> N
     (rule,) = [
         b for b in fake.bindings.values() if b["target"] == binding["policybindingmodel_ptr_id"]
     ]
-    assert rule["policy"] == policy["pk"]
+    assert rule["policy"] == pause["pk"]
     assert not rule.get("negate")
+    # The administrators' step stands before the password too, with a policy of its own.
+    assert names.index("default-authentication-identification") < names.index(
+        protection.ADMIN_STAGE
+    )
+    assert names.index(protection.ADMIN_STAGE) < names.index("default-authentication-password")
+
+
+def test_the_settings_reach_the_rules(fake: Fake, api: Api) -> None:
+    protection.ensure(api, by_name=True, admin_needs_factor=False)
+    assert "if not True or not name" in policy(fake, protection.PAUSE_POLICY)["expression"]
+    assert "NEEDS = False" in policy(fake, protection.ADMIN_POLICY)["expression"]
 
 
 def test_a_second_round_changes_nothing(fake: Fake, api: Api) -> None:
@@ -89,15 +102,15 @@ def test_settings_changed_by_hand_are_put_back(fake: Fake, api: Api) -> None:
     protection.ensure(api)
     fake.stage_named("default-authentication-mfa-validation")["not_configured_action"] = "skip"
     fake.stage_named("default-authentication-password")["failed_attempts_before_cancel"] = 5
-    (policy,) = fake.expression.values()
-    policy["expression"] = "return False"
+    pause = policy(fake, protection.PAUSE_POLICY)
+    pause["expression"] = "return False"
     protection.ensure(api)
     assert (
         fake.stage_named("default-authentication-mfa-validation")["not_configured_action"]
         == "configure"
     )
     assert fake.stage_named("default-authentication-password")["failed_attempts_before_cancel"] == 3
-    assert policy["expression"] == protection.PAUSE_EXPRESSION
+    assert pause["expression"] == protection.pause_expression(by_name=False).rstrip("\n")
 
 
 def test_the_earlier_reputation_rule_goes(fake: Fake, api: Api) -> None:
@@ -128,14 +141,14 @@ def test_the_earlier_reputation_rule_goes(fake: Fake, api: Api) -> None:
     (only,) = [
         b for b in fake.bindings.values() if b["target"] == binding["policybindingmodel_ptr_id"]
     ]
-    assert only["policy"] == next(iter(fake.expression))
+    assert only["policy"] == policy(fake, protection.PAUSE_POLICY)["pk"]
 
 
 def test_a_lost_rule_binding_is_made_again(fake: Fake, api: Api) -> None:
     protection.ensure(api)
     fake.bindings.clear()
     protection.ensure(api)
-    assert len(fake.bindings) == 1
+    assert len(fake.bindings) == 2
 
 
 def test_without_a_passkey_setup_stage_it_says_so(fake: Fake, api: Api) -> None:

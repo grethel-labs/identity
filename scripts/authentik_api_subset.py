@@ -26,6 +26,7 @@ USED = [
     ("/propertymappings/provider/scope/", "post"),
     ("/core/users/", "post"),
     ("/core/users/{id}/", "delete"),
+    ("/core/users/{id}/", "patch"),
     ("/core/users/{id}/set_password/", "post"),
     ("/core/groups/", "get"),
     ("/core/applications/", "get"),

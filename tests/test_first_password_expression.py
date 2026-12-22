@@ -33,19 +33,6 @@ class Directory:
     changes: list[tuple[str, str]] = field(default_factory=list)
 
 
-@dataclass
-class Q:
-    parts: list[dict[str, Any]]
-
-    def __init__(self, **kwargs: Any) -> None:
-        self.parts = [kwargs]
-
-    def __or__(self, other: Q) -> Q:
-        joined = Q()
-        joined.parts = self.parts + other.parts
-        return joined
-
-
 @pytest.fixture
 def world(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     state: dict[str, Any] = {"directory": Directory(), "events": [], "messages": []}
@@ -112,11 +99,12 @@ def world(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
             return None
 
     class Events:
-        def filter(self, who: Q, **kwargs: Any) -> Any:
-            ip = next(p["client_ip"] for p in who.parts if "client_ip" in p)
-            names = [p["context__username"] for p in who.parts if "context__username" in p]
-            hits = [e for e in state["events"] if e["ip"] == ip or e["username"] in names]
-            return SimpleNamespace(count=lambda: len(hits))
+        def filter(self, action: str, **kwargs: Any) -> Any:
+            hits = [e for e in state["events"] if action == "login_failed"]
+            return SimpleNamespace(
+                values_list=lambda *names: [(e["ip"], e["username"]) for e in hits],
+                exists=lambda: False,
+            )
 
     class Event:
         objects = Events()
@@ -141,8 +129,6 @@ def world(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
 
     modules = {
         "django": module("django"),
-        "django.db": module("django.db"),
-        "django.db.models": module("django.db.models", Q=Q),
         "django.utils": module("django.utils"),
         "django.utils.timezone": module("django.utils.timezone", now=lambda: NOW),
         "authentik": module("authentik"),
@@ -150,7 +136,7 @@ def world(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
         "authentik.events.models": module(
             "authentik.events.models",
             Event=Event,
-            EventAction=SimpleNamespace(LOGIN_FAILED="login_failed"),
+            EventAction=SimpleNamespace(LOGIN_FAILED="login_failed", LOGIN="login"),
         ),
         "authentik.sources": module("authentik.sources"),
         "authentik.sources.ldap": module("authentik.sources.ldap"),
@@ -165,9 +151,11 @@ def world(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     return state
 
 
-def run(world: dict[str, Any], prompt: dict[str, str], user: Any = None) -> bool:
+def run(
+    world: dict[str, Any], prompt: dict[str, str], user: Any = None, by_name: bool = False
+) -> bool:
     """Like authentik: the expression is the body of a function."""
-    body = textwrap.indent(fp.apply_expression(), "    ")
+    body = textwrap.indent(fp.apply_expression(by_name=by_name), "    ")
     code = f"def handler():\n{body}\n"
     request = SimpleNamespace(
         user=user or SimpleNamespace(is_authenticated=False, username=""),
@@ -235,11 +223,22 @@ def test_after_the_deadline_the_start_password_is_refused(world: dict[str, Any])
     assert "abgelaufen" in world["messages"][0]
 
 
-def test_a_paused_name_cannot_try(world: dict[str, Any]) -> None:
-    world["events"].extend({"ip": "198.51.100.1", "username": "anna"} for _ in range(3))
+def test_a_paused_address_cannot_try(world: dict[str, Any]) -> None:
+    world["events"].extend({"ip": "192.0.2.7", "username": "bob"} for _ in range(3))
     assert run(world, link()) is False
     assert world["directory"].binds == []
     assert "Fehlversuche" in world["messages"][0]
+
+
+def test_others_cannot_pause_a_name_here(world: dict[str, Any]) -> None:
+    world["events"].extend({"ip": "198.51.100.1", "username": "anna"} for _ in range(20))
+    assert run(world, link()) is True
+
+
+def test_by_name_a_paused_name_cannot_try(world: dict[str, Any]) -> None:
+    world["events"].extend({"ip": "198.51.100.1", "username": "anna"} for _ in range(3))
+    assert run(world, link(), by_name=True) is False
+    assert world["directory"].binds == []
 
 
 def test_at_sign_in_the_name_is_the_signed_in_person(world: dict[str, Any]) -> None:
