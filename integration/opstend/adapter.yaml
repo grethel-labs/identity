@@ -99,7 +99,7 @@ services:
 
 build:
   repository: https://github.com/grethel-labs/identity
-  commit: "c6ae289d20ea7c5da8ad66df1fe43d09951a35c3"
+  commit: "5897d7202c101b4abd9883ae643b73f74795fec6"
   # The glue's Python packages, checked against the hashes in glue/requirements.txt.
   egress_hosts: [pypi.org, files.pythonhosted.org]
 
@@ -229,16 +229,43 @@ actions:
   - id: client-key-add
     label: Make an OpenID Connect client
     help: >-
-      Makes a confidential client for the name given last and prints its id, secret and
-      issuer once. A name that exists already is refused.
+      Makes a confidential client and shows its secret once. Input: name and the addresses
+      to send people back to (none: OpsTend's sign-in on any HTTPS host). A name that
+      exists already is refused.
     service: glue
     command: [identity-glue, client-key-add, --]
-    secret: [client_secret]
+    role: admin
+    preview: true
+    secret: [secret, client_secret]
+    input:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name: {type: string, title: Client name, pattern: "^[a-z0-9][a-z0-9-]{0,62}$"}
+        redirects:
+          type: array
+          title: Redirect addresses
+          maxItems: 20
+          items: {type: string, maxLength: 2000, pattern: "^https://"}
   - id: client-key-revoke
-    label: Remove an OpenID Connect client
+    label: Remove an OpenID Connect client by name
     help: Removes the client of the name given last. A name that does not exist is not an error.
     service: glue
     command: [identity-glue, client-key-revoke, --]
+  - id: client-key-remove
+    label: Remove an OpenID Connect client
+    help: Removes a client made with "Make an OpenID Connect client"; it can no longer sign in. A name that does not exist is not an error.
+    service: glue
+    command: [identity-glue, client-key-remove, --]
+    role: admin
+    preview: true
+    input:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name: {type: string, title: Client name, pattern: "^[a-z0-9][a-z0-9-]{0,62}$"}
   - id: source-status
     label: State of the Directory as a source
     help: Whether authentik reaches the Directory, how many people and groups came from it, and the last sync.
@@ -362,6 +389,11 @@ panel:
           columns:
             - {key: hostname, label: Name}
             - {key: groups, label: Groups allowed, format: list}
+        - type: actions
+          title: OpenID Connect clients
+          actions:
+            - {action: client-key-add, label: Make a client}
+            - {action: client-key-remove, label: Remove a client}
         - type: link
           label: Open authentik's own interface
           service: server
@@ -449,6 +481,9 @@ panel:
       Groups from the Directory: Gruppen aus dem Verzeichnis
       Last sync: Letzter Abgleich
       Problem: Problem
+      OpenID Connect clients: "OpenID-Connect-Clients"
+      Make a client: "Client anlegen"
+      Remove a client: "Client entfernen"
       The Directory: "Das Verzeichnis"
       Read the Directory now: "Das Verzeichnis jetzt lesen"
     fr:
@@ -483,6 +518,9 @@ panel:
       Groups from the Directory: Groupes de l'annuaire
       Last sync: Dernière synchronisation
       Problem: Problème
+      OpenID Connect clients: "Clients OpenID Connect"
+      Make a client: "Créer un client"
+      Remove a client: "Supprimer un client"
       The Directory: "L'annuaire"
       Read the Directory now: "Lire l'annuaire maintenant"
     es:
@@ -517,6 +555,9 @@ panel:
       Groups from the Directory: Grupos del directorio
       Last sync: Última sincronización
       Problem: Problema
+      OpenID Connect clients: "Clientes OpenID Connect"
+      Make a client: "Crear un cliente"
+      Remove a client: "Quitar un cliente"
       The Directory: "El directorio"
       Read the Directory now: "Leer el directorio ahora"
     it:
@@ -551,6 +592,9 @@ panel:
       Groups from the Directory: Gruppi dalla directory
       Last sync: Ultima sincronizzazione
       Problem: Problema
+      OpenID Connect clients: "Client OpenID Connect"
+      Make a client: "Crea un client"
+      Remove a client: "Rimuovi un client"
       The Directory: "La directory"
       Read the Directory now: "Leggere la directory ora"
 

@@ -134,7 +134,7 @@ def glue_env(given: dict[str, dict[str, str]]) -> dict[str, str]:
     return {**{e["name"]: e["value"] for e in glue.get("env", [])}, **given["glue"], **DIRECTORY}
 
 
-SECRET_KEYS = ("password", "client_secret")
+SECRET_KEYS = ("password", "client_secret", "secret")
 
 
 def redacted(value: Any) -> Any:
@@ -527,6 +527,18 @@ def check(glue_image: str) -> None:
     out, code = glue("client-key-add", "opstend-0123abcd")
     assert code == 1, out
     assert glue.ok("client-key-revoke", "opstend-0123abcd")["revoked"] is True
+    # The same from the panel: the input on stdin.
+    callback = "https://opstend.example.org/api/auth/oidc/callback"
+    made = glue.ok("client-key-add", given={"name": "opstend", "redirects": [callback]})
+    assert set(made) == {"client_id", "issuer", "secret"}
+    code, discovery, _ = http(
+        "/application/o/opstend-client-opstend/.well-known/openid-configuration"
+    )
+    assert code == 200, (code, discovery)
+    assert glue.ok("client-key-remove", given={"name": "opstend"}) == {
+        "name": "opstend",
+        "removed": True,
+    }
 
     # People and guests.
     guest = glue.ok("guest-add", given={"username": "guest1", "name": "A Guest"})

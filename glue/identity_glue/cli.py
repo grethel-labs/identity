@@ -97,7 +97,8 @@ def execute(
             raise UsageError(f"{name} takes {least} to {most} arguments, not {len(args)}.")
         request = Request(
             args=args,
-            input=_input(stdin) if action.takes_input else {},
+            # With arguments (OpsTend's `uses`) nothing is read from stdin.
+            input=_input(stdin) if action.takes_input and not args else {},
             preview=env.get("OPSTEND_PREVIEW") == "1",
         )
         config = load(env)
