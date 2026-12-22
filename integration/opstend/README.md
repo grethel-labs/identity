@@ -73,6 +73,25 @@ Without the slot, or when it is emptied, the source is switched off and authenti
 its own accounts. `source-status` says whether authentik reaches the Directory and, for a
 refused bind, a refused read or a certificate of another authority, what that means.
 
+## Sign-in rules
+
+- Everyone has a second factor; who has none sets one up at the next sign-in.
+- Three wrong passwords within five minutes pause the **address** (an IPv6 address counts
+  as its /64) for five minutes. Tries of others under your name do not stop you. The
+  setting *Also pause a user name* counts by name too, but not at addresses you signed in
+  from before.
+- **Administrators without a second factor are refused** (setting `admin_needs_factor`,
+  on by default): otherwise whoever knows such a password would bind their own factor.
+
+### The first sign-in of `akadmin`, and after its second factor was removed
+
+1. In OpsTend, open the application *Sign-in*, page *People*, and run
+   **Set up its second factor** (`emergency-enrol`, admin).
+2. Within 15 minutes, sign in at the address of the service as `akadmin` with the password
+   of *Show the password of the emergency account*, and set up a passkey or an app.
+3. From then on `akadmin` signs in with password and second factor. A lost factor is
+   removed with *Reset the second factor*; then open the window again.
+
 ## First password and setup link
 
 FreeIPA marks a password that an administrator set as expired and still lets the person
@@ -100,7 +119,7 @@ change (setting `force_password_change`, on by default):
   deadline the start password and the link are refused with a message; the marker counts
   only while the password is still the one that was handed out.
 - **Wrong passwords** at this step count as failed sign-ins (`login_failed` events), so
-  three of them within five minutes pause the name and the address like at the password.
+  three of them within five minutes pause the address like at the password.
 - Passwords exist only in the request of the step. They are never put into an event, a
   log line or a message. The link carries the start password in its address (the query
   of the request): it is valid once and for a limited time, but a web server in front
@@ -122,6 +141,7 @@ change (setting `force_password_change`, on by default):
 | `person-known` | read, input `username` | `{"known", "second_factor", "setup_pending"}`; `setup_pending`: a person of the Directory whose password there has expired (start password or setup link not used yet); a Directory that cannot be read is an error |
 | `guest-add`, `guest-remove` | operator, preview | an account outside the Directory with a password shown once; removing refuses people of the Directory, administrators and service accounts |
 | `mfa-reset` | admin, preview | removes a person's second factors |
+| `emergency-enrol` | admin, preview | 15 minutes in which `akadmin`, without a second factor, can sign in with its password and set one up |
 | `admin-password` | admin | the password of `akadmin` from the first start |
 
 Every action prints one envelope: `{"format": 1, "data": ...}`, `{"format": 1,

@@ -9,15 +9,18 @@ from __future__ import annotations
 
 import re
 import secrets
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from identity_glue import lookup, names
+from identity_glue import lookup, names, protection
 from identity_glue.api import Api
 from identity_glue.core import Context, Data, Effect, Request, Result, UsageError
 from identity_glue.directory import PEOPLE_PATH
 from identity_glue.errors import GlueError
 
 EMERGENCY = "akadmin"
+# How long the window for the emergency account's second factor stays open.
+ENROL_MINUTES = 15
 PEOPLE_TYPES = ["internal", "external"]  # not the service accounts
 EMAIL = re.compile(r"[^@\s]+@[^@\s]+")
 # The app labels of second factors and the admin API path of each.
@@ -163,3 +166,25 @@ def mfa_reset(ctx: Context, request: Request) -> Result:
     for kind, pk in devices:
         api.delete(f"/authenticators/admin/{kind}/{pk}/")
     return Data({"username": username, "removed": len(devices)})
+
+
+def emergency_enrol(ctx: Context, request: Request) -> Result:
+    """Let the emergency account sign in with its password alone for a short time, to set
+    up its second factor. After that the password alone is refused again."""
+    api = ctx.api
+    user = find(api, EMERGENCY)
+    has = bool(factors(api, user))
+    if request.preview:
+        if has:
+            return Effect(
+                f"{EMERGENCY} has a second factor already; opening the window changes nothing "
+                "for it."
+            )
+        return Effect(
+            f"For {ENROL_MINUTES} minutes {EMERGENCY} can sign in with its password alone "
+            "and set up a second factor."
+        )
+    until = (datetime.now(UTC) + timedelta(minutes=ENROL_MINUTES)).isoformat(timespec="seconds")
+    attributes = {**(user.get("attributes") or {}), protection.ENROL_UNTIL: until}
+    api.patch(f"/core/users/{user['pk']}/", {"attributes": attributes})
+    return Data({"username": EMERGENCY, "until": until})

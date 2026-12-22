@@ -22,4 +22,5 @@ ACTIONS: dict[str, Action] = {
     "guest-add": Action(people.guest_add, takes_input=True),
     "guest-remove": Action(people.guest_remove, takes_input=True),
     "mfa-reset": Action(people.mfa_reset, takes_input=True),
+    "emergency-enrol": Action(people.emergency_enrol),
 }

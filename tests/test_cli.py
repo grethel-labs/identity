@@ -31,6 +31,7 @@ SAMPLES: dict[str, tuple[list[str], dict[str, Any] | None]] = {
     "guest-add": ([], {"username": "guest1", "name": "A Guest"}),
     "guest-remove": ([], {"username": "guest2"}),
     "mfa-reset": ([], {"username": "akadmin"}),
+    "emergency-enrol": ([], None),
 }
 # What an action needs beyond the usual environment.
 EXTRA: dict[str, dict[str, str]] = {
@@ -53,6 +54,7 @@ CHANGING = {
     "guest-add",
     "guest-remove",
     "mfa-reset",
+    "emergency-enrol",
 }
 
 

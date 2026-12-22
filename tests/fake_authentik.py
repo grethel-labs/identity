@@ -876,6 +876,13 @@ class Fake:
         self.scope_mappings[pk] = {"pk": pk, "managed": None, **b}
         return 201, self.scope_mappings[pk]
 
+    def _patch_core_users_id(self, a: list[str], q: Any, b: dict[str, Any]) -> tuple[int, Any]:
+        user = self.users.get(int(a[0]))
+        if user is None:
+            raise Refused(404, {"detail": "Not found."})
+        user.update(b)
+        return 200, dict(user)
+
     # /sources
     def _check_source(self, source: dict[str, Any]) -> None:
         for kind in ("user", "group"):

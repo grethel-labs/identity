@@ -36,11 +36,20 @@ def one_round(config: Config, api: Api, first: bool) -> None:
     """Everything the glue keeps right; raises when a part failed."""
     api.wait_ready(START_WAIT)
     parts: list[tuple[str, Callable[[], str]]] = [
-        ("sign-in rules", lambda: protection.ensure(api)),
+        (
+            "sign-in rules",
+            lambda: protection.ensure(
+                api,
+                by_name=config.pause_by_name,
+                admin_needs_factor=config.admin_needs_factor,
+            ),
+        ),
         ("directory", lambda: directory.ensure_source(api, config, first=first)),
         (
             "first password",
-            lambda: first_password.ensure(api, force=config.force_password_change),
+            lambda: first_password.ensure(
+                api, force=config.force_password_change, by_name=config.pause_by_name
+            ),
         ),
     ]
     failed: list[str] = []

@@ -225,6 +225,24 @@
    "delete": {
     "body": null,
     "query": []
+   },
+   "patch": {
+    "body": {
+     "properties": {
+      "attributes": [],
+      "email": [],
+      "groups": [],
+      "is_active": [],
+      "last_login": [],
+      "name": [],
+      "path": [],
+      "roles": [],
+      "type": [],
+      "username": []
+     },
+     "required": []
+    },
+    "query": []
    }
   },
   "/core/users/{id}/set_password/": {

@@ -114,12 +114,12 @@ def test_a_wrong_password_counts_towards_the_pause_and_a_paused_name_cannot_try(
 ) -> None:
     fp.ensure(api, force=True)
     text = policy(fake, fp.APPLY_POLICY)["expression"]
-    assert f"ATTEMPTS = {protection.ATTEMPTS}" in text
-    assert f"MINUTES = {protection.MINUTES}" in text
+    assert f"timedelta(minutes={protection.MINUTES})" in text
+    assert f">= {protection.ATTEMPTS}" in text
     assert "EventAction.LOGIN_FAILED" in text
-    assert "Q(client_ip=str(ak_client_ip))" in text
-    assert "Q(context__username=name)" in text
-    assert "recent.count() >= ATTEMPTS" in text
+    # the same counting as the pause before the password
+    assert protection.paused_function(by_name=False).rstrip("\n") in text
+    assert "if paused(str(ak_client_ip), name):" in text
 
 
 def test_a_start_password_after_its_deadline_is_refused(fake: Fake, api: Api) -> None:
@@ -137,7 +137,7 @@ def test_no_password_is_ever_written_into_a_message_or_an_event(fake: Fake, api:
     text = policy(fake, fp.APPLY_POLICY)["expression"]
     secret = re.compile(r"(?<![.\w])(old|new|repeat|data)\b")
     start = text.index("def refuse(")
-    end = text.index("who = Q(")
+    end = text.index("def paused(")
     assert not secret.search(text[start:end])  # what a refusal writes: no password in it
     for line in text.splitlines():
         if "refuse(" in line and "def " not in line:
