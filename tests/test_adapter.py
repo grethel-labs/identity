@@ -178,8 +178,15 @@ def test_guard_and_list_actions_are_shaped_as_c2_and_c4(adapter: dict[str, Any])
         assert found[read].get("read") is True, read
     for changing in ("guard-add", "guard-remove", "client-key-add", "client-key-revoke"):
         assert not found[changing].get("read", False), changing
-        assert "input" not in found[changing], changing  # arguments, not stdin
-    assert found["client-key-add"].get("secret") == ["client_secret"]
+    for by_arguments in ("guard-add", "guard-remove", "client-key-revoke"):
+        assert "input" not in found[by_arguments], by_arguments  # arguments, not stdin
+    # The panel gives client-key-add its input on stdin; OpsTend's `uses` still appends
+    # the name. Both answers keep the secret out of the job.
+    assert found["client-key-add"]["input"]["required"] == ["name"]
+    assert found["client-key-add"].get("secret") == ["secret", "client_secret"]
+    for panel in ("client-key-add", "client-key-remove"):
+        assert found[panel]["role"] == "admin", panel
+        assert found[panel]["preview"] is True, panel
 
 
 ACTION_FIELDS = {"id", "label", "help", "service", "command", "read", "input", "role", "preview"}

@@ -113,6 +113,8 @@ change (setting `force_password_change`, on by default):
 | `guard-add NAME [GROUPS]` | OpsTend | requires sign-in for a published name; `GROUPS` separated by commas, empty for anyone who can sign in; repeating it replaces the groups; unknown groups are refused by name |
 | `guard-remove NAME` | OpsTend | stops requiring sign-in; an unknown name is not an error |
 | `guard-list` | read | the protected names and their groups |
+| `client-key-add` (input `name`, `redirects`) | admin, preview | the same client from the panel; answers `{"client_id", "issuer", "secret"}`, `secret` shown once |
+| `client-key-remove` (input `name`) | admin, preview | removes it |
 | `client-key-add NAME [REDIRECT ...]` | OpsTend | a confidential OpenID Connect client signed with an asymmetric key; prints `client_id`, `client_secret` (once) and `issuer`. Without redirect addresses it accepts `https://<any host>/api/auth/oidc/callback`. An existing name is refused |
 | `client-key-revoke NAME` | OpsTend | removes the client; an unknown name is not an error |
 | `status`, `people`, `groups-list`, `source-status` | read | the panel's data |

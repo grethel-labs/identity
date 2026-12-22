@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import json
+from typing import Any
 
 import pytest
 
-from conftest import Runner
-from fake_authentik import SELF_SIGNED, Fake
+from conftest import Outcome, Runner
+from fake_authentik import SELF_SIGNED, Fake, Refused
 from identity_glue.clients import CALLBACK
 
 
@@ -101,3 +102,81 @@ def test_the_preview_shows_no_secret(run: Runner, fake: Fake) -> None:
     outcome = run("client-key-add", "--", "opstend-0123abcd", preview=True)
     assert set(outcome.out) == {"format", "effect"}
     assert fake.writes() == []
+
+
+def add(run: Runner, name: str, *redirects: str, **kw: Any) -> Outcome:
+    given: dict[str, Any] = {"name": name}
+    if redirects:
+        given["redirects"] = list(redirects)
+    return run("client-key-add", "--", stdin=given, **kw)
+
+
+def test_the_panel_input_answers_in_this_shape(run: Runner, fake: Fake) -> None:
+    url = "https://opstend.example.org/api/auth/oidc/callback"
+    outcome = add(run, "opstend", url)
+    assert outcome.code == 0, outcome.out
+    # The contract with OpsTend: these keys, these types; `secret` is shown once.
+    assert set(outcome.data) == {"client_id", "issuer", "secret"}
+    assert all(type(v) is str for v in outcome.data.values())
+    (provider,) = fake.oauth2.values()
+    assert provider["client_secret"] == outcome.data["secret"]
+    assert provider["redirect_uris"] == [{"matching_mode": "strict", "url": url}]
+
+
+def test_without_redirects_the_callback_of_opstend_is_allowed(run: Runner, fake: Fake) -> None:
+    assert add(run, "opstend").code == 0
+    (provider,) = fake.oauth2.values()
+    assert provider["redirect_uris"] == [{"matching_mode": "regex", "url": CALLBACK}]
+
+
+@pytest.mark.parametrize(
+    "given",
+    [
+        {},
+        {"name": "Opstend"},
+        {"name": "a", "redirects": "https://x.example.org/cb"},
+        {"name": "a", "redirects": ["http://x.example.org/cb"]},
+        {"name": "a", "redirects": [1]},
+        {"name": "a", "other": "x"},
+    ],
+)
+def test_wrong_input_is_refused(run: Runner, fake: Fake, given: dict[str, Any]) -> None:
+    assert run("client-key-add", "--", stdin=given).code == 2
+    assert fake.writes() == []
+
+
+def test_the_preview_of_the_input_shows_no_secret(run: Runner, fake: Fake) -> None:
+    assert set(add(run, "opstend", preview=True).out) == {"format", "effect"}
+    assert fake.writes() == []
+
+
+def test_a_refusal_that_repeats_the_secret_is_not_passed_on(
+    run: Runner,
+    fake: Fake,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    seen: list[str] = []
+
+    def echo(a: Any, q: Any, body: dict[str, Any]) -> Any:
+        seen.append(body["client_secret"])
+        raise Refused(400, {"detail": f"bad secret {body['client_secret']}"})
+
+    monkeypatch.setattr(fake, "_post_providers_oauth2", echo)
+    outcome = add(run, "opstend")
+    assert outcome.code == 1
+    assert seen
+    assert seen[0] not in json.dumps(outcome.out) + "".join(capsys.readouterr())
+
+
+def test_client_key_remove(run: Runner, fake: Fake) -> None:
+    add(run, "opstend")
+    preview = run("client-key-remove", "--", stdin={"name": "opstend"}, preview=True)
+    assert set(preview.out) == {"format", "effect"}
+    assert fake.oauth2
+    outcome = run("client-key-remove", "--", stdin={"name": "opstend"})
+    assert outcome.data == {"name": "opstend", "removed": True}
+    assert fake.oauth2 == {}
+    assert fake.applications == {}
+    again = run("client-key-remove", "--", stdin={"name": "opstend"})
+    assert again.data == {"name": "opstend", "removed": False}
