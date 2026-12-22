@@ -17,7 +17,6 @@ Nothing here reaches the internet but the image downloads.
 
 from __future__ import annotations
 
-import http.cookiejar
 import json
 import os
 import secrets
@@ -28,6 +27,7 @@ import time
 import urllib.parse
 import urllib.request
 from http.client import HTTPConnection, HTTPException
+from http.cookiejar import CookieJar
 from pathlib import Path
 from typing import Any
 
@@ -414,7 +414,7 @@ def sign_in(address: str, name: str, password: str) -> tuple[str, str]:
     """authentik's sign-in flow as a browser at `address` drives it (the request comes
     from the machine's docker bridge, whose X-Forwarded-For authentik believes). The step
     reached and its message."""
-    jar = http.cookiejar.CookieJar()
+    jar = CookieJar()
     opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
     url = f"{API}/api/v3/flows/executor/default-authentication-flow/?query="
 

@@ -23,9 +23,9 @@ and gives people the way Red Hat IdM has:
   `opstend-until=<UTC time>;issued=<UTC time>`). The deadline counts only while the
   password is still the one that was handed out (`krbLastPwdChange` is not later than
   `issued`); after that the marker means nothing.
-- **Wrong passwords** count as failed sign-ins (`login_failed` events by name and
-  address) like those of the password stage, and the pause of `protection` then applies:
-  three of them within five minutes and the person or address waits.
+- **Wrong passwords** count as failed sign-ins (`login_failed` events) like those of the
+  password stage, and the pause of `protection` then applies: three of them within five
+  minutes and the address waits (and the name, when that setting is on).
 
 Passwords are only in the request of the prompt; neither the expressions nor the glue
 write one into an event, a log or a message.
