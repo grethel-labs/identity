@@ -262,6 +262,8 @@ GROUPS = f"cn=groups,cn=accounts,{BASE}"
 def certificates(folder: Path) -> Path:
     """An authority and a certificate for the host `ldap`; the authority's file."""
     ssl_ = ["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2"]
+    # Python's strict check (the authentik image's) wants key usage on the authority.
+    ssl_ += ["-addext", "keyUsage=critical,keyCertSign,cRLSign,digitalSignature"]
     sh(
         *ssl_,
         "-subj",
@@ -272,13 +274,24 @@ def certificates(folder: Path) -> Path:
         str(folder / "ca.pem"),
     )
     sh(
-        *ssl_,
+        "openssl",
+        "req",
+        "-x509",
+        "-newkey",
+        "rsa:2048",
+        "-nodes",
+        "-days",
+        "2",
         "-subj",
         "/CN=ldap",
         "-addext",
         "subjectAltName=DNS:ldap",
         "-addext",
-        "basicConstraints=CA:FALSE",
+        "basicConstraints=critical,CA:FALSE",
+        "-addext",
+        "keyUsage=critical,digitalSignature,keyEncipherment",
+        "-addext",
+        "extendedKeyUsage=serverAuth",
         "-CA",
         str(folder / "ca.pem"),
         "-CAkey",
