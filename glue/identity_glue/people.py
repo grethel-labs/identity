@@ -11,7 +11,7 @@ import re
 import secrets
 from typing import Any
 
-from identity_glue import names
+from identity_glue import lookup, names
 from identity_glue.api import Api
 from identity_glue.core import Context, Data, Effect, Request, Result, UsageError
 from identity_glue.directory import PEOPLE_PATH
@@ -74,6 +74,31 @@ def find(api: Api, username: str) -> dict[str, Any]:
     return user
 
 
+def factors(api: Api, user: dict[str, Any]) -> list[tuple[str, str]]:
+    """The second factors of a person: the admin API's kind and key of each."""
+    found = []
+    for device in api.get("/authenticators/admin/all/", user=user["pk"]):
+        kind = SECOND_FACTORS.get(str(device.get("type", "")).split(".", 1)[0])
+        if kind is not None:
+            found.append((kind, device["pk"]))
+    return found
+
+
+def person_known(ctx: Context, request: Request) -> Result:
+    username = _username(_input(request, {"username"}))
+    user = ctx.api.first("/core/users/", username=username)
+    if user is None or user["username"] != username:
+        return Data({"known": False, "second_factor": False, "setup_pending": False})
+    pending = source_of(user) == "directory" and lookup.password_expired(ctx.config, username)
+    return Data(
+        {
+            "known": True,
+            "second_factor": bool(factors(ctx.api, user)),
+            "setup_pending": pending,
+        }
+    )
+
+
 def guest_add(ctx: Context, request: Request) -> Result:
     given = _input(request, {"username", "name", "email"})
     username = _username(given)
@@ -129,11 +154,7 @@ def mfa_reset(ctx: Context, request: Request) -> Result:
     username = _username(_input(request, {"username"}))
     api = ctx.api
     user = find(api, username)
-    devices = []
-    for device in api.get("/authenticators/admin/all/", user=user["pk"]):
-        kind = SECOND_FACTORS.get(str(device.get("type", "")).split(".", 1)[0])
-        if kind is not None:
-            devices.append((kind, device["pk"]))
+    devices = factors(api, user)
     if request.preview:
         return Effect(
             f"Removes {len(devices)} second factors of {username}; "

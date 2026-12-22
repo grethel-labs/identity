@@ -116,6 +116,8 @@ change (setting `force_password_change`, on by default):
 | `client-key-add NAME [REDIRECT ...]` | OpsTend | a confidential OpenID Connect client signed with an asymmetric key; prints `client_id`, `client_secret` (once) and `issuer`. Without redirect addresses it accepts `https://<any host>/api/auth/oidc/callback`. An existing name is refused |
 | `client-key-revoke NAME` | OpsTend | removes the client; an unknown name is not an error |
 | `status`, `people`, `groups-list`, `source-status` | read | the panel's data |
+| `source-sync` | operator, preview | reads the Directory now and waits for the sync (at most 45 seconds); `{"people", "groups", "seconds"}` |
+| `person-known` | read, input `username` | `{"known", "second_factor", "setup_pending"}`; `setup_pending`: a person of the Directory whose password there has expired (start password or setup link not used yet); a Directory that cannot be read is an error |
 | `guest-add`, `guest-remove` | operator, preview | an account outside the Directory with a password shown once; removing refuses people of the Directory, administrators and service accounts |
 | `mfa-reset` | admin, preview | removes a person's second factors |
 | `admin-password` | admin | the password of `akadmin` from the first start |

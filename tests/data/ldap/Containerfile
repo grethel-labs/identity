@@ -1,0 +1,8 @@
+# A Directory for CI: OpenLDAP with the FreeIPA attributes and layout the glue reads.
+# Only for scripts/integration_test.py; the certificate is made at run time and mounted
+# at /certs.
+FROM docker.io/library/alpine:3.22@sha256:9db2934886712d877c932e07249c75a59e6ca27adfbccc05261987a17bef2d63
+RUN apk add --no-cache openldap openldap-back-mdb openldap-clients \
+    && mkdir -p /var/lib/openldap/openldap-data /run/openldap
+COPY slapd.conf freeipa.schema /etc/openldap/
+CMD ["slapd", "-f", "/etc/openldap/slapd.conf", "-h", "ldaps://0.0.0.0:636", "-d", "0"]

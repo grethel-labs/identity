@@ -22,6 +22,7 @@ import os
 import secrets
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.parse
 from http.client import HTTPConnection, HTTPException
@@ -45,7 +46,9 @@ DIRECTORY = {
     "OPSTEND_DIRECTORY_BASE_DN": BASE,
 }
 BASE_URL = "https://auth.example.org"
-API = "http://127.0.0.1:9000"
+# Where the server is reachable on the machine that runs the test (9000 is often taken).
+HOST_PORT = int(os.environ.get("IDENTITY_IT_PORT", "9000"))
+API = f"http://127.0.0.1:{HOST_PORT}"
 CAPABILITIES = ("CHOWN", "SETUID", "SETGID", "FOWNER", "DAC_OVERRIDE")
 
 
@@ -117,7 +120,7 @@ def run_args(service: dict[str, Any], image: str, env: dict[str, str]) -> list[s
         args += ["--volume", f"{PREFIX}{volume['name']}:{volume['path']}"]
     for port in service.get("ports", []):
         if port.get("exposure", "internal") != "internal":
-            args += ["--publish", f"127.0.0.1:{port['container']}:{port['container']}"]
+            args += ["--publish", f"127.0.0.1:{HOST_PORT}:{port['container']}"]
     for item in service.get("env", []):
         args += ["--env", f"{item['name']}={item['value']}"]
     args += env_args(env)
@@ -146,9 +149,10 @@ def redacted(value: Any) -> Any:
 class Glue:
     """Runs an action in a one-off container of the glue, as OpsTend does."""
 
-    def __init__(self, image: str, env: dict[str, str]) -> None:
+    def __init__(self, image: str, env: dict[str, str], ca: Path = CA) -> None:
         self.image = image
         self.env = env
+        self.ca = ca
 
     def __call__(
         self, action: str, *args: str, given: dict[str, Any] | None = None, preview: bool = False
@@ -156,7 +160,7 @@ class Glue:
         cmd = ["docker", "run", "--rm", "-i", "--network", NET, "--read-only", "--cap-drop=ALL"]
         env = {**self.env, **({"OPSTEND_PREVIEW": "1"} if preview else {})}
         cmd += env_args(env)
-        cmd += ["--volume", f"{CA}:{CA_IN_CONTAINER}:ro", "--user", "65532"]
+        cmd += ["--volume", f"{self.ca}:{CA_IN_CONTAINER}:ro", "--user", "65532"]
         cmd += [self.image, action, "--", *args]
         stdin = json.dumps(given) if given is not None else ""
         done = sh(*cmd, check=False, stdin=stdin, secret_env=env)
@@ -246,6 +250,175 @@ def wait(what: str, test: Any, seconds: float = 420) -> None:
             pass
         time.sleep(3)
     raise AssertionError(f"{what}: not within {int(seconds)} s")
+
+
+LDAP_IMAGE = "identity-it-ldap:ci"
+LDAP_PASSWORD = secrets.token_hex(24)
+LDAP_ADMIN = f"uid=opstend-identity,cn=sysaccounts,cn=etc,{BASE}"
+PEOPLE = f"cn=users,cn=accounts,{BASE}"
+GROUPS = f"cn=groups,cn=accounts,{BASE}"
+
+
+def certificates(folder: Path) -> Path:
+    """An authority and a certificate for the host `ldap`; the authority's file."""
+    ssl_ = ["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2"]
+    # Python's strict check (the authentik image's) wants key usage on the authority.
+    ssl_ += ["-addext", "keyUsage=critical,keyCertSign,cRLSign,digitalSignature"]
+    sh(
+        *ssl_,
+        "-subj",
+        "/CN=ci-ca",
+        "-keyout",
+        str(folder / "ca.key"),
+        "-out",
+        str(folder / "ca.pem"),
+    )
+    sh(
+        "openssl",
+        "req",
+        "-x509",
+        "-newkey",
+        "rsa:2048",
+        "-nodes",
+        "-days",
+        "2",
+        "-subj",
+        "/CN=ldap",
+        "-addext",
+        "subjectAltName=DNS:ldap",
+        "-addext",
+        "basicConstraints=critical,CA:FALSE",
+        "-addext",
+        "keyUsage=critical,digitalSignature,keyEncipherment",
+        "-addext",
+        "extendedKeyUsage=serverAuth",
+        "-CA",
+        str(folder / "ca.pem"),
+        "-CAkey",
+        str(folder / "ca.key"),
+        "-keyout",
+        str(folder / "server.key"),
+        "-out",
+        str(folder / "server.pem"),
+    )
+    (folder / "rootpw.conf").write_text(f"rootpw {LDAP_PASSWORD}\n")
+    for file in folder.iterdir():
+        file.chmod(0o644)  # slapd reads them as another user; all made for this run only
+    folder.chmod(0o755)
+    return folder / "ca.pem"
+
+
+def ldap_add(ldif: str) -> None:
+    """Add entries to the test Directory, as its administrator."""
+    sh(
+        "docker",
+        "exec",
+        "-i",
+        "--env",
+        "LDAPTLS_CACERT=/certs/ca.pem",
+        "--env",
+        "LDAPPW",
+        PREFIX + "ldap",
+        "sh",
+        "-c",
+        f'ldapadd -x -H ldaps://ldap:636 -D "{LDAP_ADMIN}" -w "$LDAPPW"',
+        stdin=ldif,
+        secret_env={"LDAPPW": LDAP_PASSWORD},
+    )
+
+
+def person(uid: str, *, expired: bool = False) -> str:
+    when = "20200101000000Z" if expired else "20990101000000Z"
+    return (
+        f"dn: uid={uid},{PEOPLE}\nobjectClass: inetOrgPerson\nobjectClass: ipaObject\n"
+        f"uid: {uid}\ncn: {uid.title()}\nsn: {uid.title()}\n"
+        f"ipaUniqueID: id-{uid}\nkrbPasswordExpiration: {when}\n"
+        "krbLastPwdChange: 20260101000000Z\n\n"
+    )
+
+
+def directory_check(glue_image: str, env: dict[str, str], folder: Path) -> None:
+    """A person added to the Directory is known after `source-sync`, against a real
+    authentik and a real LDAP server (with FreeIPA's layout)."""
+    ca = certificates(folder)
+    context = ROOT / "tests/data/ldap"
+    sh(
+        "docker",
+        "build",
+        "--tag",
+        LDAP_IMAGE,
+        "--file",
+        str(context / "Containerfile"),
+        str(context),
+    )
+    sh(
+        "docker",
+        "run",
+        "--detach",
+        "--name",
+        PREFIX + "ldap",
+        "--network",
+        NET,
+        "--network-alias",
+        "ldap",
+        "--volume",
+        f"{folder}:/certs:ro",
+        LDAP_IMAGE,
+    )
+    tree = "".join(
+        f"dn: {dn}\nobjectClass: {kind}\n{attr}\n\n"
+        for dn, kind, attr in (
+            (BASE, "dcObject\nobjectClass: organization", "o: ci\ndc: ipa"),
+            (f"cn=accounts,{BASE}", "organizationalRole", "cn: accounts"),
+            (PEOPLE, "organizationalRole", "cn: users"),
+            (GROUPS, "organizationalRole", "cn: groups"),
+        )
+    )
+    group = (
+        f"dn: cn=staff,{GROUPS}\nobjectClass: groupOfNames\nobjectClass: ipaObject\n"
+        f"cn: staff\nipaUniqueID: id-staff\nmember: uid=dora,{PEOPLE}\n\n"
+    )
+
+    def ready() -> bool:
+        done = sh(
+            "docker",
+            "exec",
+            "--env",
+            "LDAPTLS_CACERT=/certs/ca.pem",
+            PREFIX + "ldap",
+            "ldapsearch",
+            "-x",
+            "-H",
+            "ldaps://ldap:636",
+            "-b",
+            "",
+            "-s",
+            "base",
+            check=False,
+        )
+        return done.returncode == 0
+
+    wait("the test Directory answers", ready, 60)
+    time.sleep(2)
+    ldap_add(tree + person("dora", expired=True) + group)
+    where = {
+        **env,
+        "OPSTEND_DIRECTORY_URL": "ldaps://ldap:636",
+        "OPSTEND_DIRECTORY_TOKEN": LDAP_PASSWORD,
+    }
+    glue = Glue(glue_image, where, ca)
+
+    unknown = glue.ok("person-known", given={"username": "dora"})
+    assert unknown == {"known": False, "second_factor": False, "setup_pending": False}, unknown
+    read = glue.ok("source-sync")
+    assert (read["people"], read["groups"]) == (1, 1), read
+    known = glue.ok("person-known", given={"username": "dora"})
+    assert known == {"known": True, "second_factor": False, "setup_pending": True}, known
+    ldap_add(person("emil"))
+    read = glue.ok("source-sync")
+    assert (read["people"], read["groups"]) == (2, 1), read
+    emil = glue.ok("person-known", given={"username": "emil"})
+    assert emil == {"known": True, "second_factor": False, "setup_pending": False}, emil
 
 
 def start(glue_image: str) -> tuple[dict[str, str], dict[str, dict[str, str]]]:
@@ -374,6 +547,9 @@ def check(glue_image: str) -> None:
     assert "effect" in out, out
     assert "guest2" not in {p["username"] for p in glue.ok("people")}
 
+    with tempfile.TemporaryDirectory() as folder:
+        directory_check(glue_image, glue_env(given), Path(folder))
+
     # No secret in the glue's log.
     log = sh("docker", "logs", PREFIX + "glue").stderr
     for name in ("bootstrap_token", "bootstrap_password"):
@@ -384,13 +560,13 @@ def check(glue_image: str) -> None:
 
 
 def cleanup() -> None:
-    for name in ("glue", "worker", "server", "db"):
+    for name in ("ldap", "glue", "worker", "server", "db"):
         sh("docker", "rm", "-f", PREFIX + name, check=False)
     sh("docker", "network", "rm", NET, check=False)
 
 
 def logs() -> None:
-    for name in ("db", "server", "worker", "glue"):
+    for name in ("db", "server", "worker", "glue", "ldap"):
         print(f"::group::log of {name}")
         done = sh("docker", "logs", "--tail", "200", PREFIX + name, check=False)
         print(done.stdout[-20000:], done.stderr[-20000:])

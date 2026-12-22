@@ -67,6 +67,12 @@ class Api:
     def close(self) -> None:
         self._http.close()
 
+    def clock(self) -> float:
+        return self._clock()
+
+    def sleep(self, seconds: float) -> None:
+        self._sleep(seconds)
+
     def wait_ready(self, seconds: float) -> None:
         """Wait until authentik answers that it is ready (its database is reachable)."""
         deadline = self._clock() + seconds
