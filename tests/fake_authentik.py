@@ -123,6 +123,10 @@ class Fake:
     sync_status: dict[str, Any] = field(
         default_factory=lambda: {"is_running": False, "last_sync_status": None}
     )
+    # Statuses the sync of a source goes through after it was saved, one per question; the
+    # last one stays.
+    sync_after_save: list[dict[str, Any]] = field(default_factory=list)
+    _sync_queue: list[dict[str, Any]] = field(default_factory=list)
     calls: list[Call] = field(default_factory=list)
     secrets_seen: list[str] = field(default_factory=list)
     _ids: itertools.count[int] = field(default_factory=lambda: itertools.count(1))
@@ -890,6 +894,7 @@ class Fake:
         self._check_source(b)
         source = {"pk": str(uuid.uuid4()), "connectivity": None, **b}
         self.sources[b["slug"]] = source
+        self._sync_queue = list(self.sync_after_save)
         return 201, {k: v for k, v in source.items() if k != "bind_password"}
 
     def _patch_sources_ldap_slug(self, a: list[str], q: Any, b: dict[str, Any]) -> tuple[int, Any]:
@@ -898,11 +903,14 @@ class Fake:
             raise Refused(404, {"detail": "Not found."})
         self._check_source(b)
         source.update(b)
+        self._sync_queue = list(self.sync_after_save)
         return 200, {k: v for k, v in source.items() if k != "bind_password"}
 
     def _get_sources_ldap_slug_sync_status(self, a: list[str], q: Any, b: Any) -> tuple[int, Any]:
         if a[0] not in self.sources:
             raise Refused(404, {"detail": "Not found."})
+        if self._sync_queue:
+            self.sync_status = self._sync_queue.pop(0)
         return 200, dict(self.sync_status)
 
     def _get_sources_user_connections_ldap(self, a: list[str], q: Any, b: Any) -> tuple[int, Any]:

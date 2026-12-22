@@ -245,6 +245,14 @@ actions:
     service: glue
     command: [identity-glue, source-status]
     read: true
+  - id: source-sync
+    label: Read the Directory now
+    help: >-
+      Reads the people and groups of the Directory at once instead of at the next sync,
+      and waits until they are there.
+    service: glue
+    command: [identity-glue, source-sync]
+    preview: true
   - id: groups-list
     label: Groups
     help: Every group, where it comes from and how many people are in it.
@@ -263,6 +271,20 @@ actions:
     service: glue
     command: [identity-glue, people]
     read: true
+  - id: person-known
+    label: What the sign-in service knows of a person
+    help: >-
+      Whether it knows the user name, whether the person has a second factor, and whether
+      their password in the Directory is still to be chosen (start password or setup link).
+    service: glue
+    command: [identity-glue, person-known]
+    read: true
+    input:
+      type: object
+      additionalProperties: false
+      required: [username]
+      properties:
+        username: {type: string, title: User name, minLength: 1, maxLength: 150}
   - id: guest-add
     label: Add a guest
     help: >-
@@ -390,6 +412,10 @@ panel:
             - {key: groups, label: Groups from the Directory, format: number}
             - {key: last_sync, label: Last sync, format: datetime}
             - {key: error, label: Problem}
+        - type: actions
+          title: The Directory
+          actions:
+            - {action: source-sync, label: Read the Directory now}
   texts:
     de:
       Sign-in: Anmeldung
@@ -423,6 +449,8 @@ panel:
       Groups from the Directory: Gruppen aus dem Verzeichnis
       Last sync: Letzter Abgleich
       Problem: Problem
+      The Directory: "Das Verzeichnis"
+      Read the Directory now: "Das Verzeichnis jetzt lesen"
     fr:
       Sign-in: Connexion
       State: État
@@ -455,6 +483,8 @@ panel:
       Groups from the Directory: Groupes de l'annuaire
       Last sync: Dernière synchronisation
       Problem: Problème
+      The Directory: "L'annuaire"
+      Read the Directory now: "Lire l'annuaire maintenant"
     es:
       Sign-in: Inicio de sesión
       State: Estado
@@ -487,6 +517,8 @@ panel:
       Groups from the Directory: Grupos del directorio
       Last sync: Última sincronización
       Problem: Problema
+      The Directory: "El directorio"
+      Read the Directory now: "Leer el directorio ahora"
     it:
       Sign-in: Accesso
       State: Stato
@@ -519,6 +551,8 @@ panel:
       Groups from the Directory: Gruppi dalla directory
       Last sync: Ultima sincronizzazione
       Problem: Problema
+      The Directory: "La directory"
+      Read the Directory now: "Leggere la directory ora"
 
 backup_paths: []
 update: minor

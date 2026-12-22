@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -17,6 +18,8 @@ SAMPLES: dict[str, tuple[list[str], dict[str, Any] | None]] = {
     "status": ([], None),
     "admin-password": ([], None),
     "source-status": ([], None),
+    "source-sync": ([], None),
+    "person-known": ([], {"username": "guest2"}),
     "groups-list": ([], None),
     "guard-add": (["app.example.org", ""], None),
     "guard-remove": (["app.example.org"], None),
@@ -28,8 +31,19 @@ SAMPLES: dict[str, tuple[list[str], dict[str, Any] | None]] = {
     "guest-remove": ([], {"username": "guest2"}),
     "mfa-reset": ([], {"username": "akadmin"}),
 }
+# What an action needs beyond the usual environment.
+EXTRA: dict[str, dict[str, str]] = {
+    "source-sync": {
+        "OPSTEND_DIRECTORY_URL": "ldaps://192.0.2.10:636",
+        "OPSTEND_DIRECTORY_CA_FILE": str(Path(__file__).parent / "data/ca1.pem"),
+        "OPSTEND_DIRECTORY_TOKEN": BIND_PASSWORD,
+        "OPSTEND_DIRECTORY_BIND_DN": "uid=x,cn=sysaccounts,cn=etc,dc=example,dc=org",
+        "OPSTEND_DIRECTORY_BASE_DN": "dc=example,dc=org",
+    }
+}
 # Actions that change something: their preview must change nothing.
 CHANGING = {
+    "source-sync",
     "guard-add",
     "guard-remove",
     "client-key-add",
@@ -47,12 +61,13 @@ def test_every_action_has_a_sample() -> None:
 @pytest.fixture(autouse=True)
 def guest(fake: Fake) -> None:
     fake.add_user("guest2", "Another Guest")
+    fake.sync_after_save = [{"is_running": False, "last_successful_sync": "2026-01-01T00:00:00Z"}]
 
 
 @pytest.mark.parametrize("action", sorted(SAMPLES))
 def test_every_action_prints_the_envelope(run: Runner, action: str) -> None:
     args, stdin = SAMPLES[action]
-    outcome = run(action, "--", *args, stdin=stdin)
+    outcome = run(action, "--", *args, stdin=stdin, extra=EXTRA.get(action))
     assert outcome.out["format"] == 1
     assert set(outcome.out) == {"format", "data"}, outcome.out
     assert outcome.code == 0
@@ -61,7 +76,7 @@ def test_every_action_prints_the_envelope(run: Runner, action: str) -> None:
 @pytest.mark.parametrize("action", sorted(SAMPLES))
 def test_preview_changes_nothing(run: Runner, fake: Fake, action: str) -> None:
     args, stdin = SAMPLES[action]
-    outcome = run(action, "--", *args, stdin=stdin, preview=True)
+    outcome = run(action, "--", *args, stdin=stdin, preview=True, extra=EXTRA.get(action))
     assert outcome.code == 0, outcome.out
     assert fake.writes() == []
     if action in CHANGING:

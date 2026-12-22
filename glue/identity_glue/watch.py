@@ -11,22 +11,18 @@ password and no other data of a person.
 from __future__ import annotations
 
 import hashlib
-import ssl
 import threading
 from collections.abc import Callable
 from typing import Any
 
-import ldap3
 from ldap3.core.exceptions import LDAPException
 
-from identity_glue import directory
+from identity_glue import directory, lookup
 from identity_glue.api import Api
 from identity_glue.config import Config
 from identity_glue.errors import GlueError
 
-BASE = "cn=users,cn=accounts"
 ATTRIBUTES = ("uid", "krbLastPwdChange")
-TIMEOUT = 10
 PAGE = 1000
 PAGED = "1.2.840.113556.1.4.319"  # the simple paged results control
 
@@ -36,25 +32,13 @@ def snapshot(config: Config, *, connect: Callable[..., Any] | None = None) -> st
     given = config.directory
     if given is None:
         raise GlueError("No Directory is connected.")
-    tls = ldap3.Tls(validate=ssl.CERT_REQUIRED, ca_certs_file=given.ca_file)
-    server = ldap3.Server(given.url, tls=tls, connect_timeout=TIMEOUT)
-    make = connect or ldap3.Connection
-    # ldap:// (like authentik's source, with StartTLS): the bind only after TLS is up.
-    starts = given.url.startswith("ldap://")
-    bind = ldap3.AUTO_BIND_TLS_BEFORE_BIND if starts else ldap3.AUTO_BIND_NO_TLS
     lines: list[str] = []
     try:
-        with make(
-            server,
-            user=given.bind_dn,
-            password=given.token,
-            auto_bind=bind,
-            receive_timeout=TIMEOUT,
-        ) as connection:
+        with lookup.connect(config, connect) as connection:
             cookie: bytes | None = None
             while True:  # every page, so that nobody past the first thousand is missed
                 connection.search(
-                    f"{BASE},{given.base_dn}",
+                    f"{lookup.PEOPLE},{given.base_dn}",
                     "(objectClass=inetOrgPerson)",
                     attributes=list(ATTRIBUTES),
                     paged_size=PAGE,
