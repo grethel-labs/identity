@@ -29,6 +29,8 @@ USED = [
     ("/core/users/{id}/", "patch"),
     ("/core/users/{id}/set_password/", "post"),
     ("/core/groups/", "get"),
+    ("/core/groups/", "post"),
+    ("/core/groups/{group_uuid}/", "delete"),
     ("/core/applications/", "get"),
     ("/core/applications/", "post"),
     ("/core/applications/{slug}/", "patch"),

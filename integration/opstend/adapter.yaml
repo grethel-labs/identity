@@ -249,9 +249,9 @@ actions:
   - id: client-key-add
     label: Make an OpenID Connect client
     help: >-
-      Makes a confidential client and shows its secret once. Input: name and the addresses
-      to send people back to (none: OpsTend's sign-in on any HTTPS host). A name that
-      exists already is refused.
+      Makes a confidential client, shows its secret once and says who can sign in: the
+      members of one group (made if missing). Input: name, group and the addresses to send
+      people back to (none: OpsTend's sign-in on any HTTPS host). A name in use is refused.
     service: glue
     command: [identity-glue, client-key-add, --]
     role: admin
@@ -263,6 +263,11 @@ actions:
       required: [name]
       properties:
         name: {type: string, title: Client name, pattern: "^[a-z0-9][a-z0-9-]{0,62}$"}
+        group:
+          type: string
+          title: Group that may sign in
+          description: "Empty: <client name>-users, made if missing. *: every account."
+          pattern: "^(\\*|[a-z0-9][a-z0-9._-]{0,63})?$"
         redirects:
           type: array
           title: Redirect addresses

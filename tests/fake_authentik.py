@@ -436,6 +436,16 @@ class Fake:
         groups = self._filter(groups, q, {"name": "name"})
         return 200, self._page(groups, q)
 
+    def _post_core_groups(self, a: list[str], q: Any, b: dict[str, Any]) -> tuple[int, Any]:
+        if any(g["name"] == b["name"] for g in self.groups.values()):
+            raise Refused(400, {"name": ["group with this name already exists."]})
+        return 201, dict(self.add_group(b["name"]))
+
+    def _delete_core_groups_group_uuid(self, a: list[str], q: Any, b: Any) -> tuple[int, Any]:
+        if self.groups.pop(a[0], None) is None:
+            raise Refused(404, {"detail": "Not found."})
+        return 204, None
+
     # /core/applications
     def _get_core_applications(self, a: list[str], q: Any, b: Any) -> tuple[int, Any]:
         apps = sorted(self.applications.values(), key=lambda x: x["slug"])
