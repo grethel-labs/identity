@@ -162,6 +162,28 @@
      "page_size",
      "search"
     ]
+   },
+   "post": {
+    "body": {
+     "properties": {
+      "attributes": [],
+      "is_superuser": [],
+      "name": [],
+      "parents": [],
+      "roles": [],
+      "users": []
+     },
+     "required": [
+      "name"
+     ]
+    },
+    "query": []
+   }
+  },
+  "/core/groups/{group_uuid}/": {
+   "delete": {
+    "body": null,
+    "query": []
    }
   },
   "/core/users/": {

@@ -34,7 +34,8 @@ authentik 2026.11.0; they have not run on a fleet yet. No release is published.
   then asks `/outpost.goauthentik.io/auth/caddy` before every request (`forward_auth` in
   the adapter).
 - **OpenID Connect for OpsTend.** `client-key-add NAME` makes a confidential client signed
-  with an asymmetric key and prints its id, secret and issuer once.
+  with an asymmetric key and prints its id, secret and issuer once. Only the members of
+  its group may sign in (`<NAME>-users` unless another is given; `*`: every account).
 - **People and groups from the Directory.** With OpsTend's `directory` slot filled, the
   glue makes an LDAP source of FreeIPA (LDAPS, the Directory's own authority, a read-only
   bind account) and keeps it as set; authentik syncs people and groups from it. Passwords

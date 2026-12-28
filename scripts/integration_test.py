@@ -339,7 +339,89 @@ def person(uid: str, *, expired: bool = False) -> str:
     )
 
 
-def directory_check(glue_image: str, env: dict[str, str], folder: Path) -> None:
+def user_pk(token: str, name: str) -> int:
+    found = http(f"/api/v3/core/users/?username={name}", token)[1]["results"]
+    return int(found[0]["pk"])
+
+
+def group_of(token: str, name: str) -> dict[str, Any]:
+    found = http(f"/api/v3/core/groups/?name={name}&include_users=true", token)[1]["results"]
+    assert len(found) == 1, (name, found)
+    return dict(found[0])
+
+
+def add_member(token: str, group: str, name: str) -> None:
+    pk = group_of(token, group)["pk"]
+    code, said, _ = http(
+        f"/api/v3/core/groups/{pk}/add_user/",
+        token,
+        method="POST",
+        body={"pk": user_pk(token, name)},
+    )
+    assert code == 204, (code, said)
+
+
+def may_use(token: str, client: str, name: str) -> bool:
+    """authentik's own decision whether this account may use the client's application."""
+    path = f"/api/v3/core/applications/opstend-client-{client}/check_access/"
+    code, said, _ = http(f"{path}?for_user={user_pk(token, name)}", token)
+    assert code == 200, (code, said)
+    return bool(said["passing"])
+
+
+def access_checks(glue: Glue, token: str) -> None:
+    """Only the group of a client may use it; `*` lets every account in."""
+    for name in ("inside", "outside"):
+        glue.ok("guest-add", given={"username": name, "name": name.title()})
+    made = glue.ok("client-key-add", given={"name": "vault"})
+    assert made["group"] == "vault-users", made["group"]
+    assert not may_use(token, "vault", "inside")
+    add_member(token, "vault-users", "inside")
+    assert may_use(token, "vault", "inside")
+    assert not may_use(token, "vault", "outside")
+    glue.ok("client-key-add", given={"name": "open", "group": "*"})
+    assert may_use(token, "open", "inside")
+    assert may_use(token, "open", "outside")
+    for name in ("vault", "open"):
+        assert glue.ok("client-key-remove", given={"name": name})["removed"] is True
+    # The group and its members stay; a new client uses them.
+    again = glue.ok("client-key-add", given={"name": "vault"})
+    assert again["who_may_sign_in"].startswith("Members of vault-users can sign in (1 now)")
+    assert glue.ok("client-key-remove", given={"name": "vault"})["removed"] is True
+    print("ok: only members of a client's group may use it, `*` lets every account in")
+    for name in ("inside", "outside"):
+        glue.ok("guest-remove", given={"username": name})
+
+
+def directory_access(glue: Glue, token: str) -> None:
+    """A group of the Directory, and a group of authentik whose name the Directory takes
+    later."""
+    made = glue.ok("client-key-add", given={"name": "team", "group": "staff"})
+    assert made["who_may_sign_in"].startswith("Members of staff can sign in (1 now)"), made
+    assert may_use(token, "team", "dora")
+    assert not may_use(token, "team", "emil")
+
+    glue.ok("guest-add", given={"username": "frank", "name": "Frank"})
+    glue.ok("client-key-add", given={"name": "later"})
+    add_member(token, "later-users", "frank")
+    before = group_of(token, "later-users")
+    ldap_add(
+        f"dn: cn=later-users,{GROUPS}\nobjectClass: groupOfNames\nobjectClass: ipaObject\n"
+        f"cn: later-users\nipaUniqueID: id-later\nmember: uid=emil,{PEOPLE}\n\n"
+    )
+    read = glue.ok("source-sync")
+    after = group_of(token, "later-users")
+    # The Directory's group of that name is not read in: authentik's group stays as it was,
+    # so the people of a client are kept where the answer of client-key-add said.
+    assert read["groups"] == 1, read
+    assert after["pk"] == before["pk"], (before, after)
+    assert [u["username"] for u in after["users_obj"]] == ["frank"], after["users_obj"]
+    assert may_use(token, "later", "frank")
+    assert not may_use(token, "later", "emil")
+    print("ok: a group made here is not taken over by a later group of the Directory")
+
+
+def directory_check(glue_image: str, env: dict[str, str], folder: Path, token: str) -> None:
     """A person added to the Directory is known after `source-sync`, against a real
     authentik and a real LDAP server (with FreeIPA's layout)."""
     ca = certificates(folder)
@@ -421,6 +503,7 @@ def directory_check(glue_image: str, env: dict[str, str], folder: Path) -> None:
     assert (read["people"], read["groups"]) == (2, 1), read
     emil = glue.ok("person-known", given={"username": "emil"})
     assert emil == {"known": True, "second_factor": False, "setup_pending": False}, emil
+    directory_access(glue, token)
 
 
 def sign_in(address: str, name: str, password: str) -> tuple[str, str]:
@@ -593,7 +676,8 @@ def check(glue_image: str) -> None:
     # The same from the panel: the input on stdin.
     callback = "https://opstend.example.org/api/auth/oidc/callback"
     made = glue.ok("client-key-add", given={"name": "opstend", "redirects": [callback]})
-    assert set(made) == {"client_id", "issuer", "secret"}
+    assert set(made) == {"who_may_sign_in", "group", "client_id", "issuer", "secret"}
+    assert made["who_may_sign_in"].startswith("Nobody can sign in yet"), made
     code, discovery, _ = http(
         "/application/o/opstend-client-opstend/.well-known/openid-configuration"
     )
@@ -602,6 +686,8 @@ def check(glue_image: str) -> None:
         "name": "opstend",
         "removed": True,
     }
+
+    access_checks(glue, token)
 
     # People and guests.
     guest = glue.ok("guest-add", given={"username": "guest1", "name": "A Guest"})
@@ -625,7 +711,7 @@ def check(glue_image: str) -> None:
     sign_in_checks(glue, chosen["bootstrap_password"])
 
     with tempfile.TemporaryDirectory() as folder:
-        directory_check(glue_image, glue_env(given), Path(folder))
+        directory_check(glue_image, glue_env(given), Path(folder), token)
 
     # No secret in the glue's log.
     log = sh("docker", "logs", PREFIX + "glue").stderr
