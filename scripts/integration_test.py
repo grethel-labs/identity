@@ -411,12 +411,14 @@ def directory_access(glue: Glue, token: str) -> None:
     )
     read = glue.ok("source-sync")
     after = group_of(token, "later-users")
-    print(
-        f"later-users after the Directory took the name: sync {read}, same group "
-        f"{before['pk'] == after['pk']}, members "
-        f"{sorted(u['username'] for u in after['users_obj'])}, frank "
-        f"{may_use(token, 'later', 'frank')}, emil {may_use(token, 'later', 'emil')}"
-    )
+    # The Directory's group of that name is not read in: authentik's group stays as it was,
+    # so the people of a client are kept where the answer of client-key-add said.
+    assert read["groups"] == 1, read
+    assert after["pk"] == before["pk"], (before, after)
+    assert [u["username"] for u in after["users_obj"]] == ["frank"], after["users_obj"]
+    assert may_use(token, "later", "frank")
+    assert not may_use(token, "later", "emil")
+    print("ok: a group made here is not taken over by a later group of the Directory")
 
 
 def directory_check(glue_image: str, env: dict[str, str], folder: Path, token: str) -> None:
