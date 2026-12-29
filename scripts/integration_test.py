@@ -323,7 +323,7 @@ def ldap_add(ldif: str) -> None:
         PREFIX + "ldap",
         "sh",
         "-c",
-        f'ldapadd -x -H ldaps://ldap:636 -D "{LDAP_ADMIN}" -w "$LDAPPW"',
+        f'ldapadd -x -H ldaps://ldap:1636 -D "{LDAP_ADMIN}" -w "$LDAPPW"',
         stdin=ldif,
         secret_env={"LDAPPW": LDAP_PASSWORD},
     )
@@ -473,7 +473,7 @@ def directory_check(glue_image: str, env: dict[str, str], folder: Path, token: s
             "ldapsearch",
             "-x",
             "-H",
-            "ldaps://ldap:636",
+            "ldaps://ldap:1636",
             "-b",
             "",
             "-s",
@@ -487,7 +487,7 @@ def directory_check(glue_image: str, env: dict[str, str], folder: Path, token: s
     ldap_add(tree + person("dora", expired=True) + group)
     where = {
         **env,
-        "OPSTEND_DIRECTORY_URL": "ldaps://ldap:636",
+        "OPSTEND_DIRECTORY_URL": "ldaps://ldap:1636",
         "OPSTEND_DIRECTORY_TOKEN": LDAP_PASSWORD,
     }
     glue = Glue(glue_image, where, ca)
